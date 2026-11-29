@@ -33,6 +33,9 @@ export default function TeamComboField({
   closeLabel,
   hint,
   allowCustom = true,
+  selectedId,
+  onSelectOption,
+  rankOptions,
 }: {
   label: string;
   name?: string;
@@ -52,6 +55,9 @@ export default function TeamComboField({
   closeLabel?: string;
   hint?: string;
   allowCustom?: boolean;
+  selectedId?: string;
+  onSelectOption?: (option: ComboOption) => void;
+  rankOptions?: (options: ComboOption[], query: string) => ComboOption[];
 }) {
   const id = useId();
   const hintId = hint ? `${id}-hint` : undefined;
@@ -75,7 +81,7 @@ export default function TeamComboField({
   const filteredGroups = groups
     .map((group) => ({
       title: group.title,
-      options: group.options.filter((option) => {
+      options: rankOptions ? rankOptions(group.options, query) : group.options.filter((option) => {
         const searchable = normalize(
           [option.title, group.title, option.status, option.keywords].join(" "),
         );
@@ -91,7 +97,7 @@ export default function TeamComboField({
   const options = filteredGroups.flatMap((group) => group.options);
   if (custom) options.push(custom);
   const current = options[active];
-  const selected = findExact(value);
+  const selected = selectedId !== undefined ? allOptions.find(o => o.id === selectedId) : findExact(value);
   const activeId = open && current ? `${id}-${current.id}` : undefined;
 
   useEffect(() => {
@@ -122,7 +128,8 @@ export default function TeamComboField({
   }
 
   function choose(option: ComboOption) {
-    onChange(option.title);
+    if (onSelectOption) onSelectOption(option);
+    else onChange(option.title);
     setOpen(false);
     setActive(-1);
   }
@@ -147,6 +154,7 @@ export default function TeamComboField({
     } else if (event.key === "Enter" && open) {
       event.preventDefault();
       if (current) choose(current);
+      else if (onSelectOption && options.length === 1) choose(options[0]);
       else setOpen(false);
     }
   }
@@ -262,6 +270,7 @@ export default function TeamComboField({
               ),
             )}
           {open && custom && renderOption(custom)}
+          {open && !options.length && <p className="team-combo-group">لا توجد نتائج مطابقة.</p>}
         </div>
       </div>
       {hint && <small id={hintId}>{hint}</small>}

@@ -2,6 +2,8 @@ import { useState, type FormEvent } from "react";
 import { Loader2, Trash2 } from "lucide-react";
 import { TEAM_TITLES } from "../../../shared/platform-roles.js";
 import TeamDialog from "./TeamDialog";
+import TeamComboField from "./TeamComboField";
+import { rankPersonOptions } from "../../../shared/person-search.js";
 import type {
   SahwaEvent,
   SahwaEventInput,
@@ -46,11 +48,26 @@ export default function EventForm({
   const [responsible, setResponsible] = useState(
     event?.responsibleId || (event?.responsible ? "__legacy__" : ""),
   );
+  // Keep the selected record ID separate from the search text so duplicate
+  // names cannot silently resolve to a different person.
+  const options = volunteers.map(p=>({id:p.id,title:p.fullName,status:[p.university,p.status && p.status!=="نشط" ? p.status : ""].filter(Boolean).join(" — "),keywords:p.university}));
+  if(event?.responsible && event.responsibleId && !options.some(p=>p.id===event.responsibleId)){
+    options.push({id:event.responsibleId,title:event.responsible,status:"مسجل سابقًا",keywords:""});
+  }
+  if(event?.responsible && !event.responsibleId){
+    options.push({id:"__legacy__",title:event.responsible,status:"مسجل سابقًا",keywords:""});
+  }
+  options.sort((a,b)=>a.title.localeCompare(b.title,"ar"));
+  options.unshift({id:"",title:"بدون مسؤول محدد",status:"",keywords:""});
+  const selectedName = options.find(p=>p.id===responsible)?.title || "";
+  const [responsibleText,setResponsibleText]=useState(responsible ? selectedName : "");
+  const [searchPending,setSearchPending]=useState(false);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [confirm, setConfirm] = useState(false);
   async function act(remove = false) {
     if (busy) return;
+    if (!remove && searchPending) { setError("اختر المسؤول من نتائج البحث أو اختر بدون مسؤول محدد."); return; }
     setBusy(true);
     setError("");
     try {
@@ -113,30 +130,20 @@ export default function EventForm({
                 }
               />
             </label>
-            <label className="team-field">
-              <span>
-                المسؤول عنها <small>اختياري</small>
-              </span>
-              <select
-                value={responsible}
-                onChange={(e) => setResponsible(e.target.value)}
-              >
-                <option value="">بدون مسؤول محدد</option>
-                {event?.responsible && !event.responsibleId && (
-                  <option value="__legacy__">
-                    {event.responsible} — مسجل سابقًا
-                  </option>
-                )}
-                {volunteers.map((person) => (
-                  <option key={person.id} value={person.id}>
-                    {person.fullName} — {person.university}
-                  </option>
-                ))}
-              </select>
-              {!volunteers.length && (
-                <small>يمكن تحديد المسؤول بعد إضافة المتطوعين إلى السجل.</small>
-              )}
-            </label>
+            <TeamComboField
+              label="المسؤول عنها"
+              optional
+              allowCustom={false}
+              value={responsibleText}
+              selectedId={responsible}
+              groups={[{options}]}
+              placeholder="ابحث باسم المسؤول…"
+              maxLength={160}
+              rankOptions={rankPersonOptions}
+              onChange={value=>{setResponsibleText(value);setSearchPending(true);}}
+              onSelectOption={option=>{setResponsible(option.id);setResponsibleText(option.id?option.title:"");setSearchPending(false);setError("");}}
+              hint="اختر الاسم من النتائج، بما في ذلك المتطوعون السابقون."
+            />
             <label className="team-field">
               <span>
                 عدد الحضور <small>اختياري</small>
