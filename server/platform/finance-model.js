@@ -153,13 +153,13 @@ export function applyFinance(original,actor,input,{units,people,events=[]}){
   op();const role=input.roleId,person=input.personId;if(Boolean(role)===Boolean(person)||role&&!roleById(role)||person&&!knownPerson(person))fail("اختر دورًا أو شخصًا صالحًا.");
   const u=input.unitId?unit(input.unitId,units):null;
   if(person&&!u)fail("حدد الجهة للشخص المفوض.");
-  if(state.grants.some(g=>g.roleId===role&&g.personId===person&&g.unitId===(u?.id||null)))fail("الصلاحية موجودة بالفعل.");
+  if(state.grants.some(g=>g.roleId===(role||null)&&g.personId===(person||null)&&g.unitId===(u?.id||null)))fail("الصلاحية موجودة بالفعل.");
   const id=randomUUID();state.grants.push({id,roleId:role||null,personId:person||null,unitId:u?.id||null});details={grantId:id};
  }else if(action==="revoke"){
   op();if(!state.grants.some(g=>g.id===input.id))fail("الصلاحية غير موجودة.");state.grants=state.grants.filter(g=>g.id!==input.id);details={grantId:input.id};
  }else if(action==="request"){
   const u=requestUnits(actor,state,units).find(x=>x.id===input.unitId);if(!u)forbid();
-  const r={id:randomUUID(),title:txt(input.title,"عنوان الطلب",160),unitId:u.id,unitTitle:u.title,currency:currency(input.currency),requested:amount(input.amount),approved:0,details:txt(input.details,"تفاصيل المصروف",3000),needDate:date(input.needDate),eventId:getEvent(input.eventId),requester:{...actorStamp(actor),roles:actor.assignments.map(a=>a.roleId),university:actor.university,sector:actor.sector},document:validateAttachment(input.document),status:"review",escalated:false,budgetId:null,createdAt:new Date().toISOString(),history:[],proof:null,reason:""};
+  const r={id:randomUUID(),title:txt(input.title,"عنوان الطلب",160),unitId:u.id,unitTitle:u.title,currency:currency(input.currency),requested:amount(input.amount),approved:0,details:txt(input.details,"تفاصيل المصروف",3000),needDate:date(input.needDate),eventId:getEvent(input.eventId),requester:{...actorStamp(actor),roles:actor.assignments.map(a=>a.roleId),university:actor.university,sector:actor.sector},document:validateAttachment(input.document),extraAnswers:input.extraAnswers||{},extraFields:input.extraFields||[],status:"review",escalated:false,budgetId:null,createdAt:new Date().toISOString(),history:[],proof:null,reason:""};
   addNote(r,actor,"request");state.requests.push(r);details={requestId:r.id,title:r.title};
  }else if(["review","request-more","proof","deliver","pay","settle","cancel","note"].includes(action)){
   const r=state.requests.find(r=>r.id===input.id);if(!r)fail("الطلب غير موجود.",404);const a=requestAmounts(state,r);
@@ -172,7 +172,7 @@ export function applyFinance(original,actor,input,{units,people,events=[]}){
    r.status="review";addNote(r,actor,"request-more");
   }else if(action==="review"){
    if(mode!=="operator"&&mode!=="oversight")forbid();
-   if(isSelf(actor,r))forbid();
+   if(isSelf(actor,r)&&!(mode==="operator"&&input.decision==="escalate"))forbid();
    if(!["review","more"].includes(r.status))fail("الطلب لا ينتظر المراجعة.");
    if(mode==="oversight"){oversight();if(!r.escalated)forbid();}
    const decision=input.decision;const note=txt(input.note,"سبب القرار",1000,decision!=="approve");
@@ -243,5 +243,8 @@ export function applyFinance(original,actor,input,{units,people,events=[]}){
  }else fail("إجراء غير معروف.");
  assertInvariants(state);
  state.commands.push({id:command,action,accountId:actor.accountId||actor.id,at:new Date().toISOString()});
+ const oldSummary=financeSummary(original),newSummary=financeSummary(state);
+ const changedCurrencies=CURRENCIES.filter(c=>JSON.stringify(oldSummary[c])!==JSON.stringify(newSummary[c]));
+ details={...details,...(changedCurrencies.length?{before:Object.fromEntries(changedCurrencies.map(c=>[c,oldSummary[c]])),after:Object.fromEntries(changedCurrencies.map(c=>[c,newSummary[c]]))}:{})};
  return {state,details};
 }

@@ -31,6 +31,7 @@ interface Data {
   forms: FormDef[];
   pending: { id: string; title: string; description: string; confidential: boolean }[];
   submissions: Submission[];
+  finance?:{available:boolean;description:string;count:number}|null;
 }
 
 export function FormDialog({
@@ -181,6 +182,7 @@ export default function TeamForms() {
         data && (
           <>
             <div className="platform-grid platform-grid-3">
+              {data.finance?.available&&<Link className="platform-card platform-tool-card text-right" href="/team/forms/finance"><h2 className="font-heading">طلب مالي</h2><p>{data.finance.description}</p><span className="team-card-action">فتح النموذج <ArrowUpLeft size={16}/></span></Link>}
               {data.forms.map((form) => (
                 <button
                   key={form.id}
@@ -205,6 +207,7 @@ export default function TeamForms() {
             {!isOwner && (
               <>
                 <h2 className="platform-section-title font-heading">طلباتي</h2>
+                {Boolean(data.finance?.count)&&<Link href="/team/forms/finance" className="team-button team-button-secondary mb-3">طلباتي المالية ({data.finance?.count})</Link>}
                 {data.submissions.length ? (
                   <div className="platform-list">
                     {data.submissions.map((s) => (

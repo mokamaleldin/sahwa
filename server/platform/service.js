@@ -255,6 +255,8 @@ export function mayOpenRelationsHistory(actor) {
 }
 export function workspaceData(actor) {
   const tools = [];
+  const financeOnly=!isGlobalAdmin(actor)&&actor.assignments?.length>0&&actor.assignments.every(a=>a.roleId==="finance-lead")&&canAny(actor,"finance.operate");
+  if(financeOnly)return [{id:"finance",title:"المالية",href:"/team/finance"},{id:"finance-requests",title:"الطلبات المالية",href:"/team/finance/requests"},{id:"finance-ledger",title:"السجل المالي",href:"/team/finance/ledger"},{id:"finance-permissions",title:"الصلاحيات المالية",href:"/team/finance/permissions"}];
   const add = (permission, id, title, href, page = permission) => {
     if (canAny(actor, permission) && canAny(actor, page)) tools.push({ id, title, href });
   };

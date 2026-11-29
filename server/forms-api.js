@@ -2,6 +2,8 @@ import { TeamError, UUID } from "./team-data.js";
 import { json, readInput, errorResponse } from "./http.js";
 import { requireActor, forbidden } from "./platform/session.js";
 import { can, canAny, isGlobalAdmin } from "./platform/access.js";
+import { FINANCE_FORM_SLUG,FINANCE_CORE_FIELDS,FINANCE_CORE_IDS } from "../shared/finance-form.js";
+import { financeUnits,requestUnits } from "./platform/finance-policy.js";
 import { validateAttachment } from "./platform/attachments.js";
 import { retired,formVisibleTo,mayReview,validateAudience,validateTargets,routeTargets } from "./platform/form-policy.js";
 import { PLATFORM_ROLES,roleById, roleTitle } from "../shared/platform-roles.js";
@@ -106,7 +108,7 @@ function validateRouting(input, fields) {
   throw new TeamError("اختر جهة استقبال من القائمة المعتمدة.");
 }
 
-export function createFormsHandler(teamStore, platformStore) {
+export function createFormsHandler(teamStore, platformStore, financeStore = null) {
   const stores = { teamStore, platformStore };
   return async (request) => {
     try {
@@ -129,13 +131,23 @@ export function createFormsHandler(teamStore, platformStore) {
           });
         }
         if (!canAny(actor, "forms.submit")) throw forbidden();
-        const visibleForms = forms.filter(f=>formVisibleTo(f,actor)).map(({ routing: _r, ...f }) => f);
+        const financeDef=forms.find(f=>f.slug===FINANCE_FORM_SLUG);
+        let finance=null;
+        if(financeStore&&actor.kind==="account"){
+          const {state}=await financeStore.load(actor.isTest);
+          const units=financeUnits(actor.university?[{university:actor.university}]:[],state.projects);
+          const own=state.requests.filter(r=>r.requester.accountId===(actor.accountId||actor.id));
+          const available=Boolean(financeDef?.active&&requestUnits(actor,state,units).length);
+          if(available||own.length)finance={available,description:financeDef?.description||"",count:own.length};
+        }
+        const visibleForms = forms.filter(f=>f.slug!==FINANCE_FORM_SLUG&&formVisibleTo(f,actor)).map(({ routing: _r, ...f }) => f);
         const pendingForms = [];
         if (actor.kind !== "account") return json({ forms: visibleForms, pending: pendingForms, submissions: [], statuses: STATUSES });
         const mine = (await platformStore.submissionsBy(actor.volunteerId)).filter(s=>!actor.preview || (!s.form?.confidential && !forms.find(f=>f.id===s.formId)?.confidential));
         return json({
           forms: visibleForms,
           pending: pendingForms,
+          finance,
           submissions: mine.map((s) => ({ id: s.id, title: s.form?.title, status: s.status, statusLabel: STATUSES[s.status], response: s.response, respondedBy: s.respondedBy, routeTitle: roleTitle(s.routeRole, s.routeSector), createdAt: s.createdAt })),
           statuses: STATUSES,
         });
@@ -155,7 +167,7 @@ export function createFormsHandler(teamStore, platformStore) {
           if (typeof input.id !== "string" || !UUID.test(input.id)) throw new TeamError("اختر نموذجًا صحيحًا.");
           const existing = await platformStore.form(input.id);
           if (!existing || retired(existing)) throw new TeamError("النموذج غير موجود.", 404);
-          if (existing.confidential || existing.slug === "relations-bank")
+          if (existing.confidential || [FINANCE_FORM_SLUG,"relations-bank"].includes(existing.slug))
             throw new TeamError("لا يمكن حذف هذا النموذج الأساسي للنظام؛ يمكنك تعطيله بدلًا من حذفه.", 409, "SYSTEM_FORM_PROTECTED");
           await platformStore.archiveForm(existing.id, Number(input.revision), actor.fullName);
           await platformStore.audit({ actor: actor.fullName, actorVolunteer: actor.volunteerId, action: "form.delete", details: { title: existing.title }, isTest: actor.isTest });
@@ -172,7 +184,7 @@ export function createFormsHandler(teamStore, platformStore) {
         if (typeof input.formId !== "string" || !UUID.test(input.formId)) throw new TeamError("اختر نموذجًا.");
         const form = await platformStore.form(input.formId);
         // Disabled forms and the confidential complaints path are refused on the server.
-        if (!form || !form.active || retired(form)) throw new TeamError("هذا النموذج غير مفعل حاليًا.", 409, "FORM_INACTIVE");
+        if (!form || !form.active || retired(form) || form.slug===FINANCE_FORM_SLUG) throw new TeamError("هذا النموذج غير مفعل حاليًا.", 409, "FORM_INACTIVE");
         if (form.confidential) throw new TeamError("مسار الشكاوى السري غير مفعل بعد. استخدم المسار المعتمد الحالي.", 409, "FORM_INACTIVE");
         if (!formVisibleTo(form, actor)) throw forbidden();
         const answers = validateAnswers(form, input.answers);
@@ -220,7 +232,11 @@ export function createFormsHandler(teamStore, platformStore) {
           const existing = await platformStore.form(String(input.id));
           if (!existing) throw new TeamError("النموذج غير موجود.", 404);
           if (existing.confidential && definition.active) throw new TeamError("لا يُفعّل نموذج الشكاوى قبل اعتماد جهة استقبال مستقلة ومسار وصول آمن.", 409, "CONFIDENTIAL_LOCKED");
-          const routing = existing.confidential ? existing.routing : validateRouting(input.form?.routing || existing.routing, definition.fields);
+          if(existing.slug===FINANCE_FORM_SLUG){
+            const extras=definition.fields.filter(f=>!FINANCE_CORE_IDS.has(f.id));
+            definition.fields=[...FINANCE_CORE_FIELDS,...extras];definition.audience=existing.audience;definition.title=existing.title;
+          }
+          const routing = existing.slug===FINANCE_FORM_SLUG||existing.confidential ? existing.routing : validateRouting(input.form?.routing || existing.routing, definition.fields);
           await platformStore.updateForm(existing.id, Number(input.revision), { ...definition, routing }, label);
         } else {
           const slug = `form-${Date.now().toString(36)}`;

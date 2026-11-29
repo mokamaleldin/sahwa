@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Loader2, Pencil, Plus, Trash2 } from "lucide-react";
+import { FINANCE_FORM_SLUG,FINANCE_CORE_IDS } from "../../../shared/finance-form.js";
 import DynamicFormFields from "../../components/Team/DynamicFormFields";
 import PageHeading from "../../components/shared/PageIdentity";
 import TeamDialog from "../../components/Team/TeamDialog";
@@ -52,6 +53,7 @@ function FormEditor({
   onSaved: (message: string) => void;
 }) {
   const [draft, setDraft] = useState(form);
+  const financial=form.slug===FINANCE_FORM_SLUG;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [preview,setPreview]=useState(false);
@@ -88,19 +90,20 @@ function FormEditor({
       <div className="team-form-body platform-form">
         <label className="team-field">
           <span>العنوان *</span>
-          <input value={draft.title} autoFocus onChange={(e) => setDraft({ ...draft, title: e.target.value })} maxLength={120} />
+          <input value={draft.title} disabled={financial} autoFocus onChange={(e) => setDraft({ ...draft, title: e.target.value })} maxLength={120} />
         </label>
         <label className="team-field">
           <span>الوصف</span>
           <textarea value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} maxLength={600} />
         </label>
-        <label className="team-field"><span>طريقة توجيه الردود</span><select value={String(draft.routing.by)} onChange={e=>setDraft(d=>({...d,routing:e.target.value==="recipients"?{by:"recipients",targets:[{roleId:""}]}:e.target.value==="conditional"?{by:"conditional",field:"",cases:{}}:e.target.value==="scope"?{by:"scope",university:"internal-activities-lead",central:"central-activities-lead"}:{by:"fixed",role:"media-lead"}}))}>
+        {!financial&&<><label className="team-field"><span>طريقة توجيه الردود</span><select value={String(draft.routing.by)} onChange={e=>setDraft(d=>({...d,routing:e.target.value==="recipients"?{by:"recipients",targets:[{roleId:""}]}:e.target.value==="conditional"?{by:"conditional",field:"",cases:{}}:e.target.value==="scope"?{by:"scope",university:"internal-activities-lead",central:"central-activities-lead"}:{by:"fixed",role:"media-lead"}}))}>
           <option value="recipients">مستقبلون محددون</option><option value="conditional">بحسب إجابة</option><option value="fixed">دور واحد</option><option value="scope">جامعي أو مركزي</option>
         </select></label>
         {draft.routing.by==="fixed"&&<label className="team-field"><span>الدور المستقبل</span><select value={String(draft.routing.role)} onChange={e=>setDraft(d=>({...d,routing:{...d.routing,role:e.target.value}}))}>{routeRoles.map(r=><option key={r.id} value={r.id}>{r.title}</option>)}</select></label>}
         {draft.routing.by==="scope"&&<>{(["university","central"] as const).map(k=><label key={k} className="team-field"><span>{k==="university"?"الدور المستقبل جامعيًا":"الدور المستقبل مركزيًا"}</span><select value={String(draft.routing[k])} onChange={e=>setDraft(d=>({...d,routing:{...d.routing,[k]:e.target.value}}))}>{routeRoles.filter(r=>r.scope===k).map(r=><option key={r.id} value={r.id}>{r.title}</option>)}</select></label>)}</>}
         {draft.routing.by==="recipients"&&<TargetEditor targets={draft.routing.targets as Target[]} roles={routeRoles} people={people} change={targets=>setDraft(d=>({...d,routing:{...d.routing,targets}}))}/>}
         {draft.routing.by==="conditional"&&<><label className="team-field"><span>حقل التوجيه الإجباري</span><select value={String(draft.routing.field)} onChange={e=>setDraft(d=>({...d,routing:{...d.routing,field:e.target.value,cases:{}}}))}><option value="">اختر</option>{draft.fields.filter(f=>f.type==="select"&&f.required).map(f=><option key={f.id} value={f.id}>{f.label}</option>)}</select></label>{draft.fields.find(f=>f.id===draft.routing.field)?.options?.map(o=><div key={o}><strong>{o}</strong><TargetEditor targets={(draft.routing.cases as Record<string,Target[]>)?.[o]||[]} roles={routeRoles} people={people} change={targets=>setDraft(d=>({...d,routing:{...d.routing,cases:{...(d.routing.cases as Record<string,Target[]>),[o]:targets}}}))}/></div>)}</>}
+        </>}
         <fieldset className="team-field">
           <legend className="text-[#350E15] font-medium text-[13px] mb-2">الحقول</legend>
           {draft.fields.map((f, i) => (
@@ -108,6 +111,7 @@ function FormEditor({
               <div className="flex flex-wrap gap-2 items-center">
                 <input
                   aria-label="اسم الحقل"
+                  disabled={financial&&FINANCE_CORE_IDS.has(f.id)}
                   value={f.label}
                   onChange={(e) => setField(i, { label: e.target.value })}
                   maxLength={120}
@@ -121,7 +125,7 @@ function FormEditor({
                       options: ["select","multi_select"].includes(e.target.value) ? f.options || [] : undefined,
                     })
                   }
-                  disabled={f.id === "scope"}
+                  disabled={f.id === "scope" || financial&&FINANCE_CORE_IDS.has(f.id)}
                 >
                   <option value="short_text">نص قصير</option>
                   <option value="long_text">نص طويل</option>
@@ -133,11 +137,11 @@ function FormEditor({
                     type="checkbox"
                     checked={f.required}
                     onChange={(e) => setField(i, { required: e.target.checked })}
-                    disabled={f.id === "scope"}
+                    disabled={f.id === "scope" || financial&&FINANCE_CORE_IDS.has(f.id)}
                   />
                   مطلوب
                 </label>
-                {f.id !== "scope" && (
+                {f.id !== "scope" && !(financial&&FINANCE_CORE_IDS.has(f.id)) && (
                   <button
                     type="button"
                     className="team-text-button team-delete-action"
@@ -162,7 +166,7 @@ function FormEditor({
                         .filter(Boolean),
                     })
                   }
-                  disabled={f.id === "scope"}
+                  disabled={f.id === "scope" || financial&&FINANCE_CORE_IDS.has(f.id)}
                   placeholder="خيار 1، خيار 2"
                 />
               )}
@@ -187,7 +191,7 @@ function FormEditor({
             </button>
           )}
         </fieldset>
-        <fieldset className="team-field">
+        {!financial&&<><fieldset className="team-field">
           <legend className="text-[#350E15] font-medium text-[13px] mb-1">من يستطيع استخدامه</legend>
           <div className="flex flex-wrap gap-4">
             {(["youth", "women"] as const).map((s) => (
@@ -216,6 +220,8 @@ function FormEditor({
         <fieldset className="team-field"><legend>الأدوار (عدم الاختيار يعني جميع الأدوار)</legend><div className="flex flex-wrap gap-2">{[{title:"المتطوعون",ids:routeRoles.filter(r=>r.level==="volunteer").map(r=>r.id)},{title:"مسؤولو الجامعات",ids:routeRoles.filter(r=>r.category==="universities").map(r=>r.id)},{title:"مسؤولو الوحدات المركزية",ids:routeRoles.filter(r=>r.scope==="central"&&r.level==="lead").map(r=>r.id)},...["activities","media","relations"].map((category,i)=>({title:["الأنشطة","الإعلام","العلاقات العامة"][i],ids:routeRoles.filter(r=>r.category===category).map(r=>r.id)}))].map(g=><button type="button" className="team-text-button" key={g.title} onClick={()=>setDraft(d=>({...d,audience:{...d.audience,roles:[...new Set([...(d.audience.roles||[]),...g.ids])]}}))}>{g.title}</button>)}</div><select multiple size={5} value={draft.audience.roles||[]} onChange={e=>setDraft(d=>({...d,audience:{...d.audience,roles:Array.from(e.target.selectedOptions,o=>o.value)}}))}>{routeRoles.map(r=><option key={r.id} value={r.id}>{r.title}</option>)}</select><button type="button" className="team-text-button" onClick={()=>setDraft(d=>({...d,audience:{...d.audience,roles:[]}}))}>إلغاء تحديد الأدوار</button></fieldset>
         <label className="team-field"><span>أشخاص محددون (بالإضافة إلى الأدوار المختارة)</span><input value={personQuery} onChange={e=>setPersonQuery(e.target.value)} placeholder="بحث بالاسم"/></label>
         <div style={{maxHeight:180,overflow:"auto"}}>{people.filter(p=>p.fullName.includes(personQuery)||(draft.audience.people||[]).includes(p.id)).map(p=><label className="platform-check" key={p.id}><input type="checkbox" checked={(draft.audience.people||[]).includes(p.id)} onChange={e=>setDraft(d=>({...d,audience:{...d.audience,people:e.target.checked?[...(d.audience.people||[]),p.id]:(d.audience.people||[]).filter(id=>id!==p.id)}}))}/>{p.fullName} — {p.university}</label>)}</div>
+        </>}
+        {financial&&<p className="platform-muted">الحقول الأساسية والربط المالي محميان. صلاحية تقديم هذا النموذج يحددها مسؤول المالية.</p>}
         <button className="team-text-button" type="button" onClick={()=>setPreview(p=>!p)}>{preview?"إغلاق المعاينة":"معاينة النموذج"}</button>
         {preview&&<section className="platform-card"><h3>{draft.title}</h3><p>{draft.description}</p><DynamicFormFields fields={draft.fields} disabled/></section>}
         <label className="platform-check">
@@ -359,7 +365,7 @@ export default function FormsManager() {
       ) : (
         <div className="platform-list">
           {data.forms.map((f) => {
-            const protectedForm = f.confidential || f.slug === "relations-bank";
+            const protectedForm = f.confidential || [FINANCE_FORM_SLUG,"relations-bank"].includes(f.slug);
             const confirming = confirmingId === f.id;
             const deleting = deletingId === f.id;
             return (
@@ -376,7 +382,7 @@ export default function FormsManager() {
                 {f.description && <p className="mt-1">{f.description}</p>}
                 <p className="mt-2">
                   الحقول: {f.fields.map((x) => x.label).join("، ")} · الجهة المستقبلة:{" "}
-                  {f.confidential ? "مجلس المتابعة والمراجعة والتظلمات (غير مفعل)" : routeLabel(f.routing)}
+                  {f.slug===FINANCE_FORM_SLUG?"مسؤول المالية":routeLabel(f.routing)}
                 </p>
 
                 {confirming && (
