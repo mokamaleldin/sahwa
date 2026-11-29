@@ -65,6 +65,7 @@ export function createRelationsHandler(teamStore, platformStore) {
       const target=targetOf(university);
       const abilities=record?relationAbilities(actor,record):null;
       if(creating ? !can(actor,"relations.create",target) : !record || !abilities.view) throw forbidden();
+      if(record && record.revision!==input.revision) throw new TeamError("تغيرت العلاقة. حدّث السجل ثم حاول مجددًا.",409,"CONFLICT");
       if(request.method==="DELETE"){
         if(!abilities.canDelete) throw forbidden();
         await platformStore.changeRelation(actor,record,input.revision,null,"relation.delete");

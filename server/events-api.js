@@ -95,6 +95,7 @@ export function createEventsHandler(store, platformStore) {
       if (!creating) recordVersion(input);
       const existing = creating ? null : await store.eventById(input.id);
       if (!creating && (!existing || existing.isTest !== isTest)) throw new TeamError("تعذر العثور على السجل. حدّث القائمة.", 409, "CONFLICT");
+      if(existing && existing.revision!==input.revision) throw new TeamError("تغيرت الفعالية. حدّث السجل.",409,"CONFLICT");
       const scope = creating ? creationScope(actor, input.scope) : eventTarget(existing);
       const target = eventTarget(scope);
       if (request.method === "DELETE") {
