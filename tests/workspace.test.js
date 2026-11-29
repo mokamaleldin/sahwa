@@ -44,12 +44,12 @@ for (const role of PLATFORM_ROLES) {
 test("page access, record access, explicit delegation and denial remain independent", () => {
   const role = PLATFORM_ROLES.find((r) => r.id === "media-member");
   const actor = member(role,"نشط",[{id:"studio",permission:"studio.use",effect:"allow"},{id:"events",permission:"events.open",effect:"allow"}]);
-  assert.deepEqual(workspaceData(actor).map((t) => t.id),["events","media-issues","studio"]);
+  assert.deepEqual(workspaceData(actor).map((t) => t.id),["media-issues","studio","events"]);
   assert.equal(can(actor,"events.open"), true);
   assert.equal(can(actor,"events.view"), true);
   actor.grants.push({id:"stop",permission:"studio.use",effect:"deny"});
   actor.permissions = buildPermissions(actor);
-  assert.deepEqual(workspaceData(actor).map((t) => t.id),["events","media-issues"]);
+  assert.deepEqual(workspaceData(actor).map((t) => t.id),["media-issues","events"]);
 });
 
 test("sahwa-lead workspace places audit/settings after studio, uses standalone forms route, and omits create-relation", () => {
@@ -94,3 +94,5 @@ test("relation managers get a separate workspace history page directly after the
   const denied=member(PLATFORM_ROLES.find(r=>r.id==="central-relations-lead"),"نشط",[{id:"deny",permission:"relations.manage",effect:"deny"}]);
   assert.ok(!workspaceData(denied).some(t=>t.id==="relations-history"));
 });
+
+test("media lead sees bank directly after team and events last",()=>{const actor=member(PLATFORM_ROLES.find(r=>r.id==="media-lead"),"نشط");const ids=workspaceData(actor).map(t=>t.id);assert.equal(ids[ids.indexOf("volunteers")+1],"media-issues");assert.equal(ids.at(-1),"events");});

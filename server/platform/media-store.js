@@ -16,6 +16,11 @@ export function createMediaStore(getClient=getSql){
   async history(actor){
    return query(`SELECT id,actor,action,details,created_at AS "createdAt" FROM sahwa_audit_log WHERE is_test=$1 AND action LIKE 'media.issue.%' AND sahwa_scope_allows($2::jsonb,'media.issues.manage','*central*',NULL,'media') AND ${scope} ORDER BY created_at DESC LIMIT 200`,[actor.isTest,JSON.stringify(actor.permissions)]);
   },
+  async supporterNames(actor,ids){
+   if(!ids.length)return {};
+   const rows=await query("SELECT a.id,COALESCE(v.full_name,a.display_name,'عضو سابق') AS name FROM sahwa_accounts a LEFT JOIN sahwa_volunteers v ON v.id=a.volunteer_id WHERE a.id=ANY($1::uuid[]) AND ((v.is_test=$2) OR (a.is_owner AND NOT $2))",[ids,actor.isTest]);
+   return Object.fromEntries(rows.map(r=>[r.id,r.name]));
+  },
   async one(actor,id){
    return (await query(`SELECT ${select} FROM sahwa_form_submissions s JOIN sahwa_form_definitions f ON f.id=s.form_id LEFT JOIN sahwa_volunteers v ON v.id=s.submitter_volunteer WHERE s.is_test=$1 AND f.slug='media-ideas' AND NOT f.confidential AND NOT COALESCE((s.form_snapshot->>'confidential')::boolean,false) AND s.media_issue IS NOT NULL AND ${scope} AND ${visible} AND s.id=$4`,[...params(actor),id]))[0]||null;
   },
@@ -34,10 +39,10 @@ export function createMediaStore(getClient=getSql){
    const rows=await query(`WITH changed AS (
       UPDATE sahwa_form_submissions s SET media_issue=$6::jsonb,revision=s.revision+1,updated_at=now()
       FROM sahwa_form_definitions f WHERE s.form_id=f.id AND f.slug='media-ideas' AND NOT f.confidential AND NOT COALESCE((s.form_snapshot->>'confidential')::boolean,false) AND s.is_test=$1 AND ${scope} AND ${visible}
-       AND s.id=$4 AND s.revision=$5 AND sahwa_scope_allows($2::jsonb,$7,'*central*',NULL,'media') AND sahwa_scope_allows($2::jsonb,'media.issues.participate','*central*',NULL,'media') RETURNING s.id
+       AND s.id=$4 AND s.revision=$5 AND ($10<>'media.issue.delete-own' OR ((s.media_issue->>'stage') IN ('new','reviewing','postponed','rejected') AND (s.media_issue->'author'->>'accountId'=$12::text OR (s.media_issue->'author'->>'accountId' IS NULL AND s.submitter_volunteer=$3::uuid)))) AND sahwa_scope_allows($2::jsonb,$7,'*central*',NULL,'media') AND sahwa_scope_allows($2::jsonb,'media.issues.participate','*central*',NULL,'media') RETURNING s.id
     ), logged AS (INSERT INTO sahwa_audit_log(id,actor,actor_volunteer,action,details,is_test)
       SELECT $8,$9,$3,$10,$11::jsonb,$1 FROM changed RETURNING id)
-    SELECT id FROM changed`,[...params(actor),id,revision,JSON.stringify(data),permission,randomUUID(),actor.fullName,"media.issue."+action,JSON.stringify(details)]);
+    SELECT id FROM changed`,[...params(actor),id,revision,JSON.stringify(data),permission,randomUUID(),actor.fullName,"media.issue."+action,JSON.stringify(details),actor.accountId]);
    if(!rows.length)throw conflict();
   }
  };

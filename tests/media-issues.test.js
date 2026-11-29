@@ -43,9 +43,14 @@ test("media bank uses real sessions, private roles, workflow, atomic audit and l
   assert.equal((await post(member,{id,revision:row.revision,action:"manage",stage:"approved"})).status,403);
   assert.equal((await post(peer,{id,revision:row.revision,action:"like",liked:true})).status,200);
   assert.equal((await post(peer,{id,revision:row.revision,action:"like",liked:true})).status,200);
-  row=await detail(peer,id);assert.equal(row.likeCount,1);assert.equal(row.liked,true);
+  row=await detail(peer,id);assert.equal(row.likeCount,1);assert.equal(row.liked,true);assert.deepEqual(row.supporters,["عضو آخر"]);assert.equal(row.canDeleteOwn,false);
+  assert.equal((await post(peer,{id,revision:row.revision,action:"delete-own"})).status,403);
+  const draftId=randomUUID();assert.equal((await post(member,{...payload,id:draftId})).status,201);const draft=await detail(member,draftId);assert.equal(draft.canDeleteOwn,true);assert.equal((await post(member,{id:draftId,revision:draft.revision,action:"delete-own"})).status,200);assert.equal((await get(peer,"media-issues?id="+draftId)).status,404);
   const commentId=randomUUID();assert.equal((await post(peer,{id,revision:row.revision,action:"comment",message:"زاوية المعالجة",commentId})).status,200);
   row=await detail(lead,id);assert.equal(row.comments.length,1);assert.ok(row.history.length>=3);
+  assert.equal((await post(member,{id,revision:row.revision,action:"delete-comment",commentId})).status,403);
+  assert.equal((await post(peer,{id,revision:row.revision,action:"delete-comment",commentId})).status,200);
+  assert.equal((await detail(member,id)).comments.length,0);
   const change=async(who,input)=>{const current=await detail(who,id);return post(who,{id,revision:current.revision,action:"manage",...input});};
   assert.equal((await change(lead,{stage:"published",finalLink:"https://example.org/video"})).status,400);
   assert.equal((await change(lead,{stage:"approved",assigneeId:outsider.id})).status,400);
@@ -54,7 +59,7 @@ test("media bank uses real sessions, private roles, workflow, atomic audit and l
   assert.equal((await change(lead,{stage:"published"})).status,400);
   assert.equal((await change(lead,{stage:"published",finalLink:"javascript:alert(1)"})).status,400);
   assert.equal((await change(lead,{stage:"published",finalLink:"https://example.org/video"})).status,200);
-  row=await detail(member,id);assert.equal(row.stage,"published");assert.equal(row.assigneeName,"عضو إعلام");assert.equal(row.finalLink,"https://example.org/video");
+  row=await detail(member,id);assert.equal(row.stage,"published");assert.equal(row.canDeleteOwn,false);assert.equal((await post(member,{id,revision:row.revision,action:"delete-own"})).status,403);assert.equal(row.assigneeName,"عضو إعلام");assert.equal(row.finalLink,"https://example.org/video");
   assert.equal((await get(member,"media-issues?view=history")).status,403);
   assert.ok((await (await get(lead,"media-issues?view=history")).json()).history.length>=6);
   const old=(await platform.forms()).find(f=>f.slug==="media-ideas");
