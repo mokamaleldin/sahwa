@@ -77,13 +77,13 @@ const relationsLead = (target) => [
 ];
 
 const ROLE_DEFAULTS = {
-  "sahwa-lead": PERMISSIONS.filter((p) => !p.base && p.key !== "forms.review").map((p) => [p.key, scope()]).concat([["forms.review", scope(CENTRAL, null, "leadership")]]),
+  "sahwa-lead": PERMISSIONS.filter((p) => !p.base && p.key !== "forms.review").map((p) => [p.key, scope()]).concat([["forms.review", scope(CENTRAL, null, "leadership")], ["forms.review", scope(null, null, "university-team")]]),
   "women-sector-lead": [
     ...rights([...managedTeam, ...activities, "events.manage", "events.delete", "forms.review", "accounts.reset", "accounts.suspend"], women),
     studio,
   ],
   "university-youth-lead": [
-    ...rights([...managedTeam, ...activities, "volunteers.archive", "events.manage", "events.delete", "forms.review", "accounts.reset", "accounts.suspend"], campus),
+    ...rights([...managedTeam, ...activities, "volunteers.archive", "events.manage", "events.delete", "accounts.reset", "accounts.suspend"], campus),
     studio,
   ],
   "internal-activities-lead": [
@@ -135,6 +135,8 @@ export function buildPermissions(actor) {
   const deny = [];
   if (actor.kind === "owner") {
     for (const p of PERMISSIONS) allow.push({ permission: p.key, ...(p.key === "forms.review" ? scope(CENTRAL, null, "leadership") : scope()), source: "owner" });
+    // Preserve access to historical submissions directly routed to campus leads.
+    allow.push({ permission:"forms.review", ...scope(null, null, "university-team"), source:"owner" });
     return { allow, deny };
   }
   for (const key of BASE) allow.push({ permission: key, ...scope(), source: "base" });

@@ -290,8 +290,13 @@ test("forms route by the submitter's real record; inactive and complaint forms a
   assert.equal(leadInbox.submissions[0].answers.title, "رحلة");
   assert.ok(leadInbox.scopeLabel.includes("استنيا"));
   const uniLead = await member("مسؤول استنيا", { roles: [{ roleId: "university-youth-lead", university: "استنيا", sector: "youth" }] });
-  const uniInbox = await (await forms(new Request("https://sahwa.world/api/forms?view=inbox", { headers: { cookie: uniLead.cookie } }))).json();
-  assert.equal(uniInbox.submissions.length, 1, "university lead receives their university's submissions");
+  const uniInbox = await forms(new Request("https://sahwa.world/api/forms?view=inbox", { headers: { cookie: uniLead.cookie } }));
+  assert.equal(uniInbox.status, 403, "general university leads no longer review incoming forms");
+  const womenLead = await member("مسؤولة الجامعة", { gender:"بنت", roles:[{roleId:"university-women-lead",university:"استنيا",sector:"women"}] });
+  assert.equal((await forms(req("forms?view=inbox","GET",undefined,womenLead.cookie))).status,403);
+  const submittedId=(await submit.json()).id;
+  assert.equal((await forms(req("forms","PUT",{action:"respond",id:submittedId,revision:1,status:"accepted"},uniLead.cookie))).status,403);
+  assert.equal((await forms(req("forms","DELETE",{target:"inbox",id:submittedId,revision:1},uniLead.cookie))).status,403);
   const otherInbox = await (await forms(new Request("https://sahwa.world/api/forms?view=inbox", { headers: { cookie: otherLead.cookie } }))).json();
   assert.equal(otherInbox.submissions.length, 0, "a client-supplied university does not reroute the request");
   const complaints = (await db.query("SELECT id FROM sahwa_form_definitions WHERE slug='complaints'")).rows[0].id;

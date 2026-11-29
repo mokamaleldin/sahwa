@@ -18,6 +18,11 @@ const ROUTE_ROLES = [
   "sahwa-lead",
 ];
 
+// Legacy routes remain readable by central leadership; new form definitions
+// cannot target general campus coordinators who no longer have an inbox.
+const CAMPUS_COORDINATORS = new Set(["university-youth-lead", "university-women-lead"]);
+const CONFIGURABLE_ROUTE_ROLES = ROUTE_ROLES.filter(id => !CAMPUS_COORDINATORS.has(id));
+
 function inboxScopeLabel(actor) {
   if (isGlobalAdmin(actor)) return "الطلبات الموجهة إلى نطاق صلاحياتك";
   const parts = actor.assignments
@@ -37,6 +42,8 @@ export function routeFor(form, actor, answers) {
   let roleId;
   if (routing.by === "fixed") roleId = routing.role;
   else if (routing.by === "scope") roleId = answers[routing.field || "scope"] === "مركزي" ? routing.central : routing.university;
+  // Old custom definitions targeting campus coordinators now go to central leadership.
+  if (CAMPUS_COORDINATORS.has(roleId)) roleId = "sahwa-lead";
   const role = roleById(roleId);
   if (!role) throw new TeamError("هذا النموذج غير مهيأ للتوجيه بعد.", 409);
   const sector = role.sector === "required" ? actor.sector : role.sector === "youth" || role.sector === "women" ? role.sector : null;
@@ -99,8 +106,10 @@ function validateDefinition(input) {
 }
 
 function validateRouting(input, fields) {
-  if (input?.by === "fixed" && ROUTE_ROLES.includes(input.role)) return { by: "fixed", role: input.role };
-  if (input?.by === "scope" && ROUTE_ROLES.includes(input.university) && ROUTE_ROLES.includes(input.central)) {
+  if (input?.by === "fixed" && CAMPUS_COORDINATORS.has(input.role)) input = {...input, role:"sahwa-lead"};
+  if (input?.by === "scope") input = {...input, university:CAMPUS_COORDINATORS.has(input.university) ? "sahwa-lead" : input.university, central:CAMPUS_COORDINATORS.has(input.central) ? "sahwa-lead" : input.central};
+  if (input?.by === "fixed" && CONFIGURABLE_ROUTE_ROLES.includes(input.role)) return { by: "fixed", role: input.role };
+  if (input?.by === "scope" && CONFIGURABLE_ROUTE_ROLES.includes(input.university) && CONFIGURABLE_ROUTE_ROLES.includes(input.central)) {
     const scopeField = fields.find((f) => f.id === "scope" && f.type === "select");
     if (!scopeField || !["جامعي", "مركزي"].every((o) => scopeField.options.includes(o))) throw new TeamError("التوجيه بحسب النطاق يحتاج حقل اختيار باسم scope وخياري «جامعي» و«مركزي».");
     return { by: "scope", university: input.university, central: input.central };
@@ -119,7 +128,7 @@ export function createFormsHandler(teamStore, platformStore) {
         const forms = await platformStore.forms();
         if (view === "manage") {
           if (!canAny(actor, "forms.manage")) throw forbidden();
-          return json({ forms, routeRoles: ROUTE_ROLES.map((id) => ({ id, title: roleTitle(id) })) });
+          return json({ forms, routeRoles: CONFIGURABLE_ROUTE_ROLES.map((id) => ({ id, title: roleTitle(id) })) });
         }
         if (view === "inbox") {
           if (!canAny(actor, "forms.review")) throw forbidden();
