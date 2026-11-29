@@ -32,7 +32,7 @@ export function createMediaStore(getClient=getSql){
   },
   async update(actor,id,revision,{data,permission,details},action){
    const rows=await query(`WITH changed AS (
-      UPDATE sahwa_form_submissions s SET media_issue=$6::jsonb,revision=revision+1,updated_at=now()
+      UPDATE sahwa_form_submissions s SET media_issue=$6::jsonb,revision=s.revision+1,updated_at=now()
       FROM sahwa_form_definitions f WHERE s.form_id=f.id AND f.slug='media-ideas' AND NOT f.confidential AND NOT COALESCE((s.form_snapshot->>'confidential')::boolean,false) AND s.is_test=$1 AND ${scope} AND ${visible}
        AND s.id=$4 AND s.revision=$5 AND sahwa_scope_allows($2::jsonb,$7,'*central*',NULL,'media') AND sahwa_scope_allows($2::jsonb,'media.issues.participate','*central*',NULL,'media') RETURNING s.id
     ), logged AS (INSERT INTO sahwa_audit_log(id,actor,actor_volunteer,action,details,is_test)
