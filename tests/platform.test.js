@@ -283,7 +283,7 @@ test("forms route by the submitter's real record; inactive and complaint forms a
   const bank = list.forms.find((f) => f.slug === "activities-bank");
   assert.equal(bank.title, "بنك الأفكار");
   assert.ok(!list.forms.some((f) => f.slug === "complaints"));
-  const submit = await forms(req("forms", "POST", { formId: bank.id, answers: { title: "رحلة", details: "تفاصيل", scope: "جامعي", participate: "نعم، أرغب في المشاركة فقط" }, routeUniversity: "بيلجي" }, volunteer.cookie));
+  const submit = await forms(req("forms", "POST", { formId: bank.id, answers: { title: "رحلة", details: "تفاصيل", goal:"هدف",scope: "جامعي", participate: "نعم، أرغب في المشاركة في تنفيذها" }, routeUniversity: "بيلجي" }, volunteer.cookie));
   assert.equal(submit.status, 201);
   const leadInbox = await (await forms(new Request("https://sahwa.world/api/forms?view=inbox", { headers: { cookie: activityLead.cookie } }))).json();
   assert.equal(leadInbox.submissions.length, 1);
@@ -300,7 +300,7 @@ test("forms route by the submitter's real record; inactive and complaint forms a
   assert.equal((await forms(req("forms", "POST", { formId: complaints, answers: { kind: "x", details: "y" } }, volunteer.cookie))).status, 409, "confidential path stays closed even if toggled in the database");
   const owner = await handlers().auth(req("auth", "POST", { email: sharedEmail, password: sharedPassword }));
   const save = await forms(req("forms", "PUT", { action: "save-form", id: complaints, revision: 1, form: { title: "الشكاوى", fields: [{ id: "kind", label: "نوع", type: "short_text" }], active: true } }, cookieOf(owner)));
-  assert.equal(save.status, 409);
+  assert.equal(save.status, 404);
   const mine = await (await forms(req("forms", "GET", undefined, volunteer.cookie))).json();
   assert.equal(mine.submissions.length, 1);
   assert.equal((await forms(req("forms","DELETE",{id:mine.submissions[0].id},volunteer.cookie))).status,200);
@@ -483,8 +483,8 @@ test("a live session loses work tools on pause, keeps its personal profile and c
     [posts,"posts","POST",{kind:"news",title:"خبر"}],[admin,"admin","POST",{action:"settings",key:"directory.crossSector",value:"all"}],
   ]) assert.equal((await handler(req(path,method,input,lead.cookie))).status,403,path);
   assert.equal((await account(req("account","PUT",{profile:{handle:"fixture.person",bio:"نبذة"}},lead.cookie))).status,200);
-  const bank = (await platform.forms()).find((f) => f.slug==="general-suggestions");
-  assert.equal((await forms(req("forms","POST",{formId:bank.id,answers:{title:"عنوان",details:"اقتراح"}},lead.cookie))).status,201);
+  const bank = (await platform.forms()).find((f) => f.slug==="activities-bank");
+  assert.equal((await forms(req("forms","POST",{formId:bank.id,answers:{title:"عنوان",details:"اقتراح",goal:"هدف",scope:"جامعي",participate:"أرغب في تقديم الاقتراح فقط"}},lead.cookie))).status,201);
   assert.equal((await platform.assignmentsOf(lead.id)).length,1);
 });
 
@@ -603,7 +603,7 @@ test("relations, inbox submissions, custom forms and posts support full edit/del
 
   // 1. Relations delete & inbox delete independence
   const relBank = (await platform.forms()).find((f) => f.slug === "relations-bank");
-  const sub = await (await forms(req("forms", "POST", { formId: relBank.id, answers: { name: "مؤسسة الأفق", reason: "شراكة", scope: "مركزي" } }, volunteer.cookie))).json();
+  const sub = await (await forms(req("forms", "POST", { formId: relBank.id, answers: { name: "مؤسسة الأفق", intro:"تعريف",reason: "شراكة",link:"example@example.org", scope: "مركزي" } }, volunteer.cookie))).json();
   assert.equal((await forms(req("forms", "PUT", { action: "respond", id: sub.id, revision: 1, status: "accepted" }, centralRel.cookie))).status, 200);
   // Deleting from inbox keeps accepted relation in relations ledger
   assert.equal((await forms(req("forms", "DELETE", { target: "inbox", id: sub.id, revision: 2 }, centralRel.cookie))).status, 200);
@@ -647,7 +647,7 @@ test("central activities lead dashboard contacts resolve university leads, inter
     assert.ok(coordNames.includes(name), `Expected ${name} in central-activities-lead contacts`);
   }
   const financeLink = data.roles[0].contacts.links.find((l) => l.targetTitle === "مسؤول المالية");
-  assert.equal(financeLink?.deferred, true);
+  assert.equal(financeLink?.deferred, false);
 });
 
 test("the relations ledger reuses accepted bank proposals and limits changes to the assigned contact",async () => {
@@ -656,7 +656,8 @@ test("the relations ledger reuses accepted bank proposals and limits changes to 
   const campus = await member("علاقات الجامعة",{roles:[{roleId:"university-relations-lead",university:"استنيا"}]});
   const peer = await member("عضو علاقات",{roles:[{roleId:"central-relations-member"}]});
   const bank = (await platform.forms()).find((f) => f.slug==="relations-bank");
-  const proposal = await forms(req("forms","POST",{formId:bank.id,answers:{name:"جهة تجريبية",reason:"تعاون",scope:"مركزي"}},peer.cookie));
+  const proposal = await forms(req("forms","POST",{formId:bank.id,answers:{name:"جهة تجريبية",intro:"تعريف بالجهة",reason:"تعاون",link:"example@example.org",scope:"مركزي"}},peer.cookie));
+  assert.equal(proposal.status,201);
   const {id} = await proposal.json();
   assert.equal((await forms(req("forms","PUT",{action:"respond",id,revision:1,status:"accepted"},central.cookie))).status,200);
   const rows = async (cookie) => (await (await relations(req("relations","GET",undefined,cookie))).json()).records;

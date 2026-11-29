@@ -255,6 +255,8 @@ export function mayOpenRelationsHistory(actor) {
 }
 export function workspaceData(actor) {
   const tools = [];
+  const financeOnly=!isGlobalAdmin(actor)&&actor.assignments?.length>0&&actor.assignments.every(a=>a.roleId==="finance-lead")&&canAny(actor,"finance.operate");
+  if(financeOnly)return [{id:"finance",title:"المالية",href:"/team/finance"},{id:"finance-requests",title:"الطلبات المالية",href:"/team/finance/requests"},{id:"finance-ledger",title:"السجل المالي",href:"/team/finance/ledger"},{id:"finance-permissions",title:"الصلاحيات المالية",href:"/team/finance/permissions"}];
   const add = (permission, id, title, href, page = permission) => {
     if (canAny(actor, permission) && canAny(actor, page)) tools.push({ id, title, href });
   };
@@ -264,12 +266,18 @@ export function workspaceData(actor) {
     tools.push({ id: "relations", title: "سجل العلاقات", href: "/team/relations" });
   if (mayOpenRelationsHistory(actor))
     tools.push({ id: "relations-history", title: "سجل تغييرات العلاقات", href: "/team/relations/history" });
+  if (canAny(actor,"finance.view") && (isGlobalAdmin(actor)||actor.assignments.some(a=>a.roleId==="finance-lead"))) {
+    tools.push({id:"finance",title:"المالية",href:"/team/finance"});
+    if (!isGlobalAdmin(actor)&&canAny(actor,"finance.operate")) tools.push({id:"finance-requests",title:"الطلبات المالية",href:"/team/finance/requests"},{id:"finance-ledger",title:"السجل المالي",href:"/team/finance/ledger"},{id:"finance-permissions",title:"الصلاحيات المالية",href:"/team/finance/permissions"});
+  }
   add("forms.manage", "forms", "إدارة النماذج", "/team/forms/manage");
-  add("forms.review", "inbox", "الطلبات الواردة", "/team/forms/inbox", "inbox.open");
-  add("posts.publish", "publish", "نشر مستجد", "/team/workspace/publish");
-  add("studio.use", "studio", "استوديو صحوة", "/team/workspace/studio");
+  if (!isGlobalAdmin(actor) && (actor.formInbox ?? (canAny(actor,"forms.review") && canAny(actor,"inbox.open")))) tools.push({id:"inbox",title:"الطلبات الواردة",href:"/team/forms/inbox"});
+  if (!isGlobalAdmin(actor)) {
+    add("posts.publish", "publish", "نشر مستجد", "/team/workspace/publish");
+    add("studio.use", "studio", "استوديو صحوة", "/team/workspace/studio");
+  }
   if (canAny(actor, "audit.view") || canAny(actor, "settings.manage"))
-    tools.push({ id: "audit", title: "سجل التغييرات والإعدادات", href: "/team/admin" });
+    tools.push({ id: "audit", title: "سجل التغييرات", href: "/team/admin" });
   return tools;
 }
 

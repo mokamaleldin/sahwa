@@ -1,9 +1,10 @@
 import { createFormsHandler } from "../../../../server/forms-api.js";
 import { teamStore } from "../../../../server/team-store.js";
 import { platformStore } from "../../../../server/platform/store.js";
+import { financeStore } from "../../../../server/platform/finance-store.js";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-const handle = createFormsHandler(teamStore, platformStore);
+const handle = createFormsHandler(teamStore, platformStore,financeStore);
 export const GET = handle;
 export const POST = handle;
 export const PUT = handle;

@@ -51,11 +51,14 @@ export const PERMISSIONS = [
   { key: "files.view", label: "الملفات الأساسية", hidden: true },
   { key: "forms.review", label: "متابعة الطلبات الواردة" },
   { key: "forms.manage", label: "إدارة تعريفات النماذج" },
+  {key:"finance.view",label:"متابعة المالية"},
+  {key:"finance.operate",label:"إدارة المالية"},
+  {key:"finance.authorize",label:"اعتماد التفويض المالي"}
 ];
 export const PERMISSION_KEYS = new Set(PERMISSIONS.map((p) => p.key));
 const BASE = PERMISSIONS.filter((p) => p.base).map((p) => p.key);
 // Never delegated by anyone but a global administrator.
-export const NON_DELEGABLE = new Set(["permissions.manage", "permissions.delegate", "settings.manage", "forms.manage", "audit.view"]);
+export const NON_DELEGABLE = new Set(["permissions.manage", "permissions.delegate", "settings.manage", "forms.manage", "audit.view","finance.view","finance.operate","finance.authorize"]);
 
 const U = "@university";
 const S = "@sector";
@@ -77,7 +80,7 @@ const relationsLead = (target) => [
 ];
 
 const ROLE_DEFAULTS = {
-  "sahwa-lead": PERMISSIONS.filter((p) => !p.base && p.key !== "forms.review").map((p) => [p.key, scope()]).concat([["forms.review", scope(CENTRAL, null, "leadership")]]),
+  "sahwa-lead": PERMISSIONS.filter((p) => !p.base && p.key !== "forms.review" && p.key !== "finance.operate").map((p) => [p.key, scope()]).concat([["forms.review", scope(CENTRAL, null, "leadership")]]),
   "women-sector-lead": [
     ...rights([...managedTeam, ...activities, "events.manage", "events.delete", "forms.review", "accounts.reset", "accounts.suspend"], women),
     studio,
@@ -109,6 +112,7 @@ const ROLE_DEFAULTS = {
   ],
   "central-relations-member": [["relations.view", centralRelations]],
   "media-lead": [...rights([...managedTeam, "forms.review"], media), studio],
+  "finance-lead": rights(["finance.view","finance.operate"],scope()),
 };
 ROLE_DEFAULTS["university-women-lead"] = ROLE_DEFAULTS["university-youth-lead"];
 

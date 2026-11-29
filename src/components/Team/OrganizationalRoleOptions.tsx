@@ -67,7 +67,7 @@ export default function OrganizationalRoleOptions({
             <optgroup key={g.title} label={g.title}>
               {options.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {(women && r.titleWomen ? r.titleWomen : r.title) + (r.deferred ? " (مؤجل)" : "")}
+                  {(women && r.titleWomen ? r.titleWomen : r.title)}
                 </option>
               ))}
             </optgroup>

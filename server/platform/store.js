@@ -7,7 +7,7 @@ const ASSIGNMENT = `a.id, a.volunteer_id AS "volunteerId", a.role_id AS "roleId"
 const ACCOUNT = `c.id AS "accountId", c.username, c.email AS "accountEmail", c.status AS "accountStatus", c.must_change_password AS "mustChangePassword", c.temporary_expires_at AS "temporaryExpiresAt", c.last_login_at AS "lastLoginAt", c.last_reset_at AS "lastResetAt", c.created_at AS "accountCreatedAt"`;
 const POST = `p.id, p.kind, p.title, p.body, p.skills, p.link, COALESCE(p.happens_on::text,'') AS "happensOn", p.audience_university AS "audienceUniversity", p.audience_sector AS "audienceSector", p.audience_team AS "audienceTeam", p.author_label AS "authorLabel", p.author_volunteer AS "authorVolunteer", p.revision, p.created_at AS "createdAt"`;
 const FORM = `f.id, f.slug, f.title, f.description, f.fields, f.routing, f.audience, f.active, f.confidential, f.sort_order AS "sortOrder", f.revision`;
-const SUBMISSION = `s.id, s.form_id AS "formId", s.form_snapshot AS "form", s.answers, s.route_role AS "routeRole", s.route_university AS "routeUniversity", s.route_sector AS "routeSector", s.status, s.response, s.responded_by AS "respondedBy", s.revision, s.created_at AS "createdAt", s.submitter_volunteer AS "submitterId"`;
+const SUBMISSION = `s.id, s.form_id AS "formId", s.form_snapshot AS "form", s.answers, s.route_targets AS "routeTargets", s.route_role AS "routeRole", s.route_university AS "routeUniversity", s.route_sector AS "routeSector", s.status, s.response, s.responded_by AS "respondedBy", s.revision, s.created_at AS "createdAt", s.submitter_volunteer AS "submitterId"`;
 const PROFILE = `pr.volunteer_id AS "volunteerId", pr.handle, pr.display_name AS "displayName", pr.bio, pr.work, pr.skills, pr.participation, pr.links, pr.directory_fields AS "directoryFields", pr.public_fields AS "publicFields", pr.is_public AS "isPublic"`;
 
 const conflict = () => new TeamError("تم تعديل السجل من جهاز آخر، أو لم يعد موجودًا. حدّث الصفحة وحاول مجددًا.", 409, "CONFLICT");
@@ -330,15 +330,15 @@ export function createPlatformStore(getClient = getSql) {
     },
     async createSubmission(s) {
       return (await one(
-        `INSERT INTO sahwa_form_submissions(id,form_id,form_snapshot,submitter_volunteer,answers,route_role,route_university,route_sector,is_test) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
-        [randomUUID(), s.formId, JSON.stringify(s.form), s.submitterId, JSON.stringify(s.answers), s.routeRole, s.routeUniversity, s.routeSector, s.isTest],
+        `INSERT INTO sahwa_form_submissions(id,form_id,form_snapshot,submitter_volunteer,answers,route_role,route_university,route_sector,is_test,route_targets) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb) RETURNING id`,
+        [randomUUID(), s.formId, JSON.stringify(s.form), s.submitterId, JSON.stringify(s.answers), s.routeRole, s.routeUniversity, s.routeSector, s.isTest, s.routeTargets ? JSON.stringify(s.routeTargets) : null],
       )).id;
     },
     async submissionsBy(volunteerId) {
-      return query(`SELECT ${SUBMISSION} FROM sahwa_form_submissions s WHERE s.submitter_volunteer=$1 AND NOT s.direct_relation AND s.hidden_by_submitter_at IS NULL ORDER BY s.created_at DESC`, [volunteerId]);
+      return query(`SELECT ${SUBMISSION} FROM sahwa_form_submissions s WHERE s.submitter_volunteer=$1 AND NOT COALESCE((s.form_snapshot->>'confidential')::boolean,false) AND EXISTS(SELECT 1 FROM sahwa_form_definitions f WHERE f.id=s.form_id AND NOT f.confidential AND f.slug NOT IN ('general-suggestions','complaints','suggestion-to-lead')) AND NOT s.direct_relation AND s.hidden_by_submitter_at IS NULL ORDER BY s.created_at DESC`, [volunteerId]);
     },
     async hideOwnSubmission(id, volunteerId, isTest) {
-      const rows = await query("UPDATE sahwa_form_submissions SET hidden_by_submitter_at=now() WHERE id=$1 AND submitter_volunteer=$2 AND is_test=$3 AND NOT direct_relation RETURNING id", [id, volunteerId, isTest]);
+      const rows = await query("UPDATE sahwa_form_submissions SET hidden_by_submitter_at=now() WHERE id=$1 AND submitter_volunteer=$2 AND is_test=$3 AND NOT direct_relation AND NOT COALESCE((form_snapshot->>'confidential')::boolean,false) AND EXISTS (SELECT 1 FROM sahwa_form_definitions f WHERE f.id=sahwa_form_submissions.form_id AND NOT f.confidential AND f.slug NOT IN ('general-suggestions','complaints','suggestion-to-lead')) RETURNING id", [id, volunteerId, isTest]);
       if (!rows.length) throw new TeamError("الطلب غير موجود.", 404);
     },
     async archiveSubmissionFromInbox(id, revision) {
@@ -360,8 +360,22 @@ export function createPlatformStore(getClient = getSql) {
         [isTest, roleIds, JSON.stringify(permissions)],
       );
     },
+    // Exact recipient selector matching in SQL; broad administration does not grant response access.
+    async routedSubmissions(actor, existenceOnly=false) {
+      return query(`SELECT ${SUBMISSION}, v.full_name AS "submitterName", v.university AS "submitterUniversity"
+        FROM sahwa_form_submissions s JOIN sahwa_form_definitions f ON f.id=s.form_id
+        LEFT JOIN sahwa_volunteers v ON v.id=s.submitter_volunteer
+        WHERE s.is_test=$1 AND NOT s.direct_relation AND s.archived_from_inbox_at IS NULL
+        AND NOT f.confidential AND NOT COALESCE((s.form_snapshot->>'confidential')::boolean,false)
+        AND f.slug NOT IN ('general-suggestions','complaints','suggestion-to-lead')
+        AND EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(s.route_targets,jsonb_build_array(jsonb_build_object('roleId',s.route_role,'university',s.route_university,'sector',s.route_sector)))) t
+          WHERE ((t->>'personId'=$2::text AND (t->>'university' IS NULL OR t->>'university'=$4::text) AND (t->>'sector' IS NULL OR t->>'sector'=$5::text)) OR EXISTS (SELECT 1 FROM jsonb_array_elements($3::jsonb) a
+            WHERE a->>'roleId'=t->>'roleId' AND (t->>'university' IS NULL OR COALESCE(a->>'university',$4::text)=t->>'university')
+            AND (t->>'sector' IS NULL OR COALESCE(a->>'sector',$5::text)=t->>'sector')))
+        ) ORDER BY s.created_at DESC${existenceOnly?" LIMIT 20":""}`,[actor.isTest,actor.status==="نشط"?actor.volunteerId:null,JSON.stringify(actor.status==="نشط"?actor.assignments:[]),actor.university||null,actor.sector||null]);
+    },
     async submission(id) {
-      return one(`SELECT ${SUBMISSION}, s.is_test AS "isTest", s.relation_record AS "relationRecord", s.relation_owner AS "relationOwner", s.relation_access AS "relationAccess", s.relation_archived_at AS "relationArchivedAt" FROM sahwa_form_submissions s WHERE s.id=$1`, [id]);
+      return one(`SELECT ${SUBMISSION}, s.is_test AS "isTest", s.archived_from_inbox_at AS "archivedFromInboxAt", s.direct_relation AS "directRelation", s.relation_record AS "relationRecord", s.relation_owner AS "relationOwner", s.relation_access AS "relationAccess", s.relation_archived_at AS "relationArchivedAt", f.slug AS "formSlug", f.confidential AS "formConfidential" FROM sahwa_form_submissions s JOIN sahwa_form_definitions f ON f.id=s.form_id WHERE s.id=$1`, [id]);
     },
     async respond(id, revision, status, response, by, audit = null) {
       const update = "UPDATE sahwa_form_submissions SET status=$3, response=$4, responded_by=$5, revision=revision+1, updated_at=now() WHERE id=$1 AND revision=$2 RETURNING id";

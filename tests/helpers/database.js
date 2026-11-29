@@ -20,6 +20,8 @@ export async function testDatabase({sharedEmail='sahwa@example.invalid',legacySe
  await db.exec(await readFile(new URL('../../db/migrations/009-platform-improvements.sql',import.meta.url),'utf8'));
  await db.exec(await readFile(new URL('../../db/migrations/010-relation-access.sql',import.meta.url),'utf8'));
  await db.exec(await readFile(new URL('../../db/migrations/011-owner-preview.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('../../db/migrations/012-dynamic-forms.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('../../db/migrations/013-finance.sql',import.meta.url),'utf8'));
  const sql=pgliteClient(db);
  return {db,sql,store:createTeamStore(()=>sql)};
 }

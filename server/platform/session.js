@@ -3,6 +3,7 @@ import { hashPassword, readSessionToken, sessionCookie, tokenHash } from "../aut
 import { TeamError } from "../team-data.js";
 import { sectorForGender } from "../../shared/platform-roles.js";
 import { buildPermissions, canAny, ADMIN_PERMISSIONS, isGlobalAdmin } from "./access.js";
+import { mayReceiveForms } from "./form-policy.js";
 import { workspaceData } from "./service.js";
 
 const REMEMBER_SECONDS = 30 * 24 * 60 * 60;
@@ -27,10 +28,12 @@ export async function actorFromRow(row, store) {
     status: row.status,
     isTest: row.isTest,
     mustChangePassword: row.mustChangePassword,
+    formInbox: false,
     assignments: assignments.map((a) => ({ id: a.id, roleId: a.roleId, university: a.university, sector: a.sector })),
     grants,
   };
   actor.permissions = buildPermissions(actor);
+  if (store.forms && store.routedSubmissions) actor.formInbox = await mayReceiveForms(actor,store);
   return actor;
 }
 
@@ -51,6 +54,7 @@ function ownerActor(row) {
     status: null,
     isTest: false,
     mustChangePassword: row.mustChangePassword,
+    formInbox: false,
     assignments: [],
     grants: [],
   };
@@ -131,7 +135,7 @@ export function navFor(actor) {
     directory: has("directory.view"),
     guide: has("guide.view"),
     forms: has("forms.submit"),
-    inbox: has("inbox.open") && has("forms.review"),
+    inbox: actor.formInbox ?? (has("inbox.open") && has("forms.review")),
     manageForms: has("forms.manage"),
     profile: actor.kind === "account" && has("profile.edit"),
     achievements: actor.kind === "account" || actor.kind === "owner",
