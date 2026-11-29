@@ -1,4 +1,4 @@
-import { roleById, PLATFORM_ROLES } from "../../shared/platform-roles.js";
+import { roleById } from "../../shared/platform-roles.js";
 import { denied } from "./access.js";
 import { TeamError, UUID } from "../team-data.js";
 export const retired = form => form?.confidential || ["general-suggestions","complaints","suggestion-to-lead"].includes(form?.slug);
@@ -16,7 +16,7 @@ export function recipientMatches(actor,target){
   if(!active(actor))return false;
   if(target.personId && target.personId!==actor.volunteerId)return false;
   const matches=target.personId ? (!target.university||actor.university===target.university)&&(!target.sector||actor.sector===target.sector) :
-    (actor.assignments||[]).some(a=>a.roleId===target.roleId&&(!target.university||a.university===target.university)&&(!target.sector||a.sector===target.sector));
+    (actor.assignments||[]).some(a=>a.roleId===target.roleId&&(!target.university||(a.university||actor.university)===target.university)&&(!target.sector||(a.sector||actor.sector)===target.sector));
   return matches&&!denied(actor,"forms.review",{university:target.university||"*central*",sector:target.sector||null,team:roleById(target.roleId)?.team||null});
 }
 export function mayReview(actor,s){
@@ -51,7 +51,7 @@ function possibleTargets(form){
 }
 export async function mayReceiveForms(actor,store){
   if(!active(actor))return false;
-  if((await store.forms()).some(f=>f.active&&!retired(f)&&possibleTargets(f).some(t=>recipientMatches(actor,{...t,university:t.university==="submitter"?null:t.university,sector:t.sector==="submitter"?null:t.sector}))))return true;
+  if((await store.forms()).some(f=>f.active&&!retired(f)&&f.slug!=="financial-request"&&possibleTargets(f).some(t=>recipientMatches(actor,{...t,university:t.university==="submitter"?null:t.university,sector:t.sector==="submitter"?null:t.sector}))))return true;
   return (await store.routedSubmissions(actor,true)).some(s=>mayReview(actor,s));
 }
 function concretize(t,actor){
@@ -73,7 +73,7 @@ export async function routeTargets(form,actor,answers,store,legacy){
     if(form.slug==="activities-bank")return [primary,{roleId:campusLead(actor.sector),university:actor.university,sector:actor.sector}];
     if(form.slug==="relations-bank"){
       const [assignments,people]=await Promise.all([store.assignments(actor.isTest),store.people(actor.isTest)]);
-      const enabled=new Set(people.filter(p=>p.status==="نشط").map(p=>p.id));
+      const enabled=new Set(people.filter(p=>p.status==="نشط"&&p.accountStatus==="active"&&!p.mustChangePassword).map(p=>p.id));
       if(!assignments.some(a=>a.roleId==="university-relations-lead"&&a.university===actor.university&&enabled.has(a.volunteerId)))return [{roleId:campusLead(actor.sector),university:actor.university,sector:actor.sector}];
     }
   }

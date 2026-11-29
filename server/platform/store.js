@@ -338,7 +338,7 @@ export function createPlatformStore(getClient = getSql) {
       return query(`SELECT ${SUBMISSION} FROM sahwa_form_submissions s WHERE s.submitter_volunteer=$1 AND NOT COALESCE((s.form_snapshot->>'confidential')::boolean,false) AND EXISTS(SELECT 1 FROM sahwa_form_definitions f WHERE f.id=s.form_id AND NOT f.confidential AND f.slug NOT IN ('general-suggestions','complaints','suggestion-to-lead')) AND NOT s.direct_relation AND s.hidden_by_submitter_at IS NULL ORDER BY s.created_at DESC`, [volunteerId]);
     },
     async hideOwnSubmission(id, volunteerId, isTest) {
-      const rows = await query("UPDATE sahwa_form_submissions SET hidden_by_submitter_at=now() WHERE id=$1 AND submitter_volunteer=$2 AND is_test=$3 AND NOT direct_relation RETURNING id", [id, volunteerId, isTest]);
+      const rows = await query("UPDATE sahwa_form_submissions SET hidden_by_submitter_at=now() WHERE id=$1 AND submitter_volunteer=$2 AND is_test=$3 AND NOT direct_relation AND NOT COALESCE((form_snapshot->>'confidential')::boolean,false) AND EXISTS (SELECT 1 FROM sahwa_form_definitions f WHERE f.id=sahwa_form_submissions.form_id AND NOT f.confidential AND f.slug NOT IN ('general-suggestions','complaints','suggestion-to-lead')) RETURNING id", [id, volunteerId, isTest]);
       if (!rows.length) throw new TeamError("الطلب غير موجود.", 404);
     },
     async archiveSubmissionFromInbox(id, revision) {
@@ -370,8 +370,8 @@ export function createPlatformStore(getClient = getSql) {
         AND f.slug NOT IN ('general-suggestions','complaints','suggestion-to-lead')
         AND EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(s.route_targets,jsonb_build_array(jsonb_build_object('roleId',s.route_role,'university',s.route_university,'sector',s.route_sector)))) t
           WHERE ((t->>'personId'=$2::text AND (t->>'university' IS NULL OR t->>'university'=$4::text) AND (t->>'sector' IS NULL OR t->>'sector'=$5::text)) OR EXISTS (SELECT 1 FROM jsonb_array_elements($3::jsonb) a
-            WHERE a->>'roleId'=t->>'roleId' AND (t->>'university' IS NULL OR a->>'university'=t->>'university')
-            AND (t->>'sector' IS NULL OR a->>'sector'=t->>'sector')))
+            WHERE a->>'roleId'=t->>'roleId' AND (t->>'university' IS NULL OR COALESCE(a->>'university',$4::text)=t->>'university')
+            AND (t->>'sector' IS NULL OR COALESCE(a->>'sector',$5::text)=t->>'sector')))
         ) ORDER BY s.created_at DESC${existenceOnly?" LIMIT 20":""}`,[actor.isTest,actor.status==="نشط"?actor.volunteerId:null,JSON.stringify(actor.status==="نشط"?actor.assignments:[]),actor.university||null,actor.sector||null]);
     },
     async submission(id) {

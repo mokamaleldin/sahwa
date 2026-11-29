@@ -16,7 +16,7 @@ type Dialog={title:string;action:string;fields?:Field[];fixed?:Record<string,unk
 const currencies=[{id:"TRY",title:"ليرة تركية"},{id:"USD",title:"دولار أمريكي"}];
 const money=(n:number,c:string)=>(n/100).toLocaleString("ar-EG",{minimumFractionDigits:2,maximumFractionDigits:2})+" "+c;
 const val=(n:number)=>String(n/100);
-const day=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Istanbul",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+const day=()=>{const parts=new Intl.DateTimeFormat("en",{timeZone:"Europe/Istanbul",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());const get=(k:string)=>parts.find(p=>p.type===k)?.value;return get("year")+"-"+get("month")+"-"+get("day");};
 const dateField=(label="التاريخ"):Field=>({name:"date",label,type:"date",value:day()});
 const field=(name:string,label:string,value?:string,optional=false):Field=>({name,label,value,optional});
 const amountField=(name="amount",label="المبلغ",value?:string):Field=>({name,label,value,type:"number"});

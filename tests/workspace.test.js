@@ -8,14 +8,14 @@ const campusLead = ["volunteers", "events", "publish", "studio"];
 const activityLead = [...campusLead, "inbox"];
 const relationsLead = ["volunteers", "relations", "relations-history", "inbox", "studio", "events"];
 const expected = {
-  "sahwa-lead": [...activityLead, "forms", "relations", "audit"],
+  "sahwa-lead": ["volunteers","events","relations","finance","forms","audit"],
   "women-sector-lead": activityLead, "university-youth-lead": activityLead, "university-women-lead": activityLead,
   "internal-activities-lead": activityLead, "central-activities-lead": activityLead,
   "internal-activities-member": ["events"], "central-activities-member": ["events"],
   "university-relations-lead": relationsLead, "central-relations-lead": relationsLead,
   "university-relations-member": ["relations", "events"], "central-relations-member": ["relations", "events"],
   "media-lead": ["volunteers", "inbox", "studio", "events"], "media-member": ["events"],
-  "finance-lead": ["events"], "archive-lead": ["events"], "review-lead": ["events"], "review-member": ["events"],
+  "finance-lead": ["finance","finance-requests","finance-ledger","finance-permissions"], "archive-lead": ["events"], "review-lead": ["events"], "review-member": ["events"],
   "university-volunteer": ["events"], "central-volunteer": ["events"],
 };
 function member(role, status, grants = []) {
@@ -59,7 +59,7 @@ test("sahwa-lead workspace places audit/settings after studio, uses standalone f
   assert.ok(!ids.includes("create-relation"));
   assert.ok(!ids.includes("permissions"));
   assert.equal(ids.at(-1), "audit");
-  assert.ok(ids.indexOf("audit") > ids.indexOf("studio"));
+  assert.ok(!ids.includes("studio")&&!ids.includes("publish")&&!ids.includes("inbox"));
   assert.equal(tools.find((t) => t.id === "forms")?.href, "/team/forms/manage");
   assert.equal(tools.find((t) => t.id === "audit")?.href, "/team/admin");
 });

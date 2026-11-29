@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomUUID,createHash } from "node:crypto";
 import { TeamError,UUID } from "../team-data.js";
 import { validateAttachment } from "./attachments.js";
 import { financeMode,requestUnits } from "./finance-policy.js";
@@ -109,8 +109,10 @@ export function applyFinance(original,actor,input,{units,people,events=[]}){
  const state=structuredClone(original);const mode=financeMode(actor);
  const action=input.action;const command=input.commandId;
  if(typeof command!=="string"||!UUID.test(command))fail("معرف العملية غير صحيح.");
+ const {revision:_revision,...payload}=input;
+ const digest=createHash("sha256").update(JSON.stringify(payload)).digest("hex");
  const prior=state.commands.find(c=>c.id===command);
- if(prior){if(prior.accountId!==(actor.accountId||actor.id)||prior.action!==action)forbid();return {state:original,duplicate:true,details:{}};}
+ if(prior){if(prior.accountId!==(actor.accountId||actor.id)||prior.action!==action||prior.digest!==digest)fail("معرف العملية مستخدم لطلب مختلف.",409);return {state:original,duplicate:true,details:{}};}
  const op=()=>{if(mode!=="operator")forbid();};
  const oversight=()=>{if(mode!=="oversight"||!canAny(actor,"finance.authorize"))forbid();};
  const own=r=>{if(!isSelf(actor,r)||actor.kind!=="account")forbid();};
@@ -242,7 +244,7 @@ export function applyFinance(original,actor,input,{units,people,events=[]}){
   }
  }else fail("إجراء غير معروف.");
  assertInvariants(state);
- state.commands.push({id:command,action,accountId:actor.accountId||actor.id,at:new Date().toISOString()});
+ state.commands.push({id:command,action,digest,accountId:actor.accountId||actor.id,at:new Date().toISOString()});
  const oldSummary=financeSummary(original),newSummary=financeSummary(state);
  const changedCurrencies=CURRENCIES.filter(c=>JSON.stringify(oldSummary[c])!==JSON.stringify(newSummary[c]));
  details={...details,...(changedCurrencies.length?{before:Object.fromEntries(changedCurrencies.map(c=>[c,oldSummary[c]])),after:Object.fromEntries(changedCurrencies.map(c=>[c,newSummary[c]]))}:{})};

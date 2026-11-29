@@ -99,10 +99,10 @@ function validateRouting(input, fields) {
     if(!field||!input.cases)throw new TeamError("اختر حقل اختيار إجباري للتوجيه.");
     return {by:"conditional",field:field.id,cases:Object.fromEntries(field.options.map(o=>[o,validateTargets(input.cases[o])])),version:2};
   }
-  if (input?.by === "fixed" && ROUTE_ROLES.includes(input.role)) return { by: "fixed", role: input.role,version:2 };
-  if (input?.by === "scope" && ROUTE_ROLES.includes(input.university) && ROUTE_ROLES.includes(input.central)) {
+  if (input?.by === "fixed" && roleById(input.role)) return { by: "fixed", role: input.role,version:2 };
+  if (input?.by === "scope" && roleById(input.university)?.scope==="university" && roleById(input.central)?.scope==="central") {
     const scopeField = fields.find((f) => f.id === "scope" && f.type === "select");
-    if (!scopeField || !["جامعي", "مركزي"].every((o) => scopeField.options.includes(o))) throw new TeamError("التوجيه بحسب النطاق يحتاج حقل اختيار باسم scope وخياري «جامعي» و«مركزي».");
+    if (!scopeField || !scopeField.required || !["جامعي", "مركزي"].every((o) => scopeField.options.includes(o))) throw new TeamError("التوجيه بحسب النطاق يحتاج حقل اختيار باسم scope وخياري «جامعي» و«مركزي».");
     return { by: "scope", university: input.university, central: input.central,version:2 };
   }
   throw new TeamError("اختر جهة استقبال من القائمة المعتمدة.");
@@ -135,7 +135,7 @@ export function createFormsHandler(teamStore, platformStore, financeStore = null
         let finance=null;
         if(financeStore&&actor.kind==="account"){
           const {state}=await financeStore.load(actor.isTest);
-          const units=financeUnits(actor.university?[{university:actor.university}]:[],state.projects);
+          const units=financeUnits(await platformStore.people(actor.isTest),state.projects);
           const own=state.requests.filter(r=>r.requester.accountId===(actor.accountId||actor.id));
           const available=Boolean(financeDef?.active&&requestUnits(actor,state,units).length);
           if(available||own.length)finance={available,description:financeDef?.description||"",count:own.length};
@@ -143,7 +143,7 @@ export function createFormsHandler(teamStore, platformStore, financeStore = null
         const visibleForms = forms.filter(f=>f.slug!==FINANCE_FORM_SLUG&&formVisibleTo(f,actor)).map(({ routing: _r, ...f }) => f);
         const pendingForms = [];
         if (actor.kind !== "account") return json({ forms: visibleForms, pending: pendingForms, submissions: [], statuses: STATUSES });
-        const mine = (await platformStore.submissionsBy(actor.volunteerId)).filter(s=>!actor.preview || (!s.form?.confidential && !forms.find(f=>f.id===s.formId)?.confidential));
+        const mine = (await platformStore.submissionsBy(actor.volunteerId)).filter(s=>!s.form?.confidential&&!forms.find(f=>f.id===s.formId)?.confidential);
         return json({
           forms: visibleForms,
           pending: pendingForms,
@@ -192,6 +192,10 @@ export function createFormsHandler(teamStore, platformStore, financeStore = null
         const legacy=dynamic?null:routeFor(form,actor,answers);
         const targets=await routeTargets(form,actor,answers,platformStore,legacy);
         const route=legacy||{roleId:targets[0].roleId||"person",university:targets[0].university,sector:targets[0].sector};
+        if(form.slug==="relations-bank"){
+          if(!["جامعي","مركزي"].includes(answers.scope)||answers.scope==="جامعي"&&!actor.university)throw new TeamError("حدد نطاق العلاقة.");
+          route.university=answers.scope==="جامعي"?actor.university:null;
+        }
         const id = await platformStore.createSubmission({
           formId: form.id,
           form: { id: form.id, title: form.title, fields: form.fields, revision: form.revision, confidential: form.confidential, submitter:{name:actor.fullName,university:actor.university,sector:actor.sector,roles:actor.assignments.map(a=>a.roleId)} },
@@ -232,6 +236,9 @@ export function createFormsHandler(teamStore, platformStore, financeStore = null
           const existing = await platformStore.form(String(input.id));
           if (!existing) throw new TeamError("النموذج غير موجود.", 404);
           if (existing.confidential && definition.active) throw new TeamError("لا يُفعّل نموذج الشكاوى قبل اعتماد جهة استقبال مستقلة ومسار وصول آمن.", 409, "CONFIDENTIAL_LOCKED");
+          if(existing.slug==="relations-bank"){
+            if(!definition.fields.some(f=>f.id==="scope"&&f.type==="select"&&f.required&&["جامعي","مركزي"].every(o=>f.options.includes(o)))||!definition.fields.some(f=>f.id==="name"&&f.required&&f.type==="short_text"))throw new TeamError("حقلا اسم الجهة والنطاق أساسيان لربط سجل العلاقات.");
+          }
           if(existing.slug===FINANCE_FORM_SLUG){
             const extras=definition.fields.filter(f=>!FINANCE_CORE_IDS.has(f.id));
             definition.fields=[...FINANCE_CORE_FIELDS,...extras];definition.audience=existing.audience;definition.title=existing.title;

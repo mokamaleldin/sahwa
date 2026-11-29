@@ -28,6 +28,7 @@ export async function actorFromRow(row, store) {
     status: row.status,
     isTest: row.isTest,
     mustChangePassword: row.mustChangePassword,
+    formInbox: false,
     assignments: assignments.map((a) => ({ id: a.id, roleId: a.roleId, university: a.university, sector: a.sector })),
     grants,
   };
@@ -53,6 +54,7 @@ function ownerActor(row) {
     status: null,
     isTest: false,
     mustChangePassword: row.mustChangePassword,
+    formInbox: false,
     assignments: [],
     grants: [],
   };
