@@ -1,6 +1,6 @@
 import {requireActor,forbidden} from "./platform/session.js";
 import {mediaIssueAccess} from "./platform/access.js";
-import {newMediaIssue,changeMediaIssue,presentIssue,MEDIA_STAGES,MEDIA_TYPES} from "./platform/media-issues.js";
+import {newMediaIssue,changeMediaIssue,presentIssue,MEDIA_STAGES,MEDIA_TYPES,MEDIA_FIELDS,MEDIA_TRANSITIONS} from "./platform/media-issues.js";
 import {UUID,TeamError} from "./team-data.js";
 import {json,readInput,errorResponse} from "./http.js";
 export function createMediaHandler(teamStore,platformStore,mediaStore){
@@ -14,8 +14,11 @@ export function createMediaHandler(teamStore,platformStore,mediaStore){
     return people.filter(p=>ids.has(p.id)&&p.status==="نشط"&&p.accountStatus==="active").map(p=>({id:p.id,name:p.fullName}));
    }
    if(request.method==="GET"){
-    const issues=(await mediaStore.list(actor)).map(row=>presentIssue(actor,row)).filter(Boolean);
-    return json({issues,access:{...access,manage:access.manage&&!actor.preview},stages:MEDIA_STAGES,types:MEDIA_TYPES,people:access.manage?await eligible():[]});
+    const params=new URL(request.url).searchParams,id=params.get("id");
+    if(params.get("view")==="history"){if(!access.manage)throw forbidden();return json({history:await mediaStore.history(actor)});}
+    if(id){if(!UUID.test(id))throw new TeamError("معرف القضية غير صحيح.");const row=await mediaStore.one(actor,id);const issue=row&&presentIssue(actor,row);if(!issue)throw new TeamError("القضية غير موجودة.",404);return json({issue});}
+    const issues=(await mediaStore.list(actor)).map(row=>presentIssue(actor,row)).filter(Boolean).map(({attachment,comments,history,legacyResponse,legacyStatus,sources,angle,guidance,finalLink,...summary})=>({...summary,commentCount:comments.length}));
+    return json({issues,access:{...access,manage:access.manage&&!actor.preview},stages:MEDIA_STAGES,types:MEDIA_TYPES,fields:MEDIA_FIELDS,transitions:MEDIA_TRANSITIONS,people:access.manage?await eligible():[]});
    }
    if(request.method!=="POST"||!access.participate)throw forbidden();
    const input=await readInput(request,1024*1024);
@@ -24,7 +27,7 @@ export function createMediaHandler(teamStore,platformStore,mediaStore){
     const {answers,data}=newMediaIssue(actor,input);
     const previous=await mediaStore.one(actor,input.id);
     if(previous){
-      if(previous.data.author?.accountId!==actor.accountId||JSON.stringify(previous.answers)!==JSON.stringify(answers))throw new TeamError("معرف القضية مستخدم.",409);
+      if(previous.data.author?.accountId!==actor.accountId||Object.keys(answers).some(k=>JSON.stringify(previous.answers[k],["name","type","data"])!==JSON.stringify(answers[k],["name","type","data"])))throw new TeamError("معرف القضية مستخدم.",409);
       return json({saved:true,id:input.id});
     }
     const id=await mediaStore.create(actor,input.id,answers,data);return json({saved:true,id},201);

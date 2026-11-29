@@ -29,7 +29,7 @@ export function presentIssue(actor,row){
  const a=row.answers,d=row.data,access=mediaIssueAccess(actor);
  return {id:row.id,revision:row.revision,createdAt:row.createdAt,author:d.author?.name||row.submitterName||"عضو سابق",title:a.title||"قضية سابقة",details:a.details||"",category:d.category||a.category||"غير مصنف",angle:a.angle||"",sources:a.sources||a.link||"",attachment:a.attachment||null,kind:a.kind||"",stage:d.stage,legacy:Boolean(d.legacy),legacyStatus:access.manage?d.legacyStatus:undefined,legacyResponse:access.manage?d.legacyResponse:undefined,likeCount:d.likes.length,liked:d.likes.includes(actor.accountId),comments:d.comments.map(({id,actor,message,at})=>({id,actor,message,at})),assigneeId:d.assigneeId||null,assigneeName:d.assigneeName||"",targetDate:d.targetDate||"",productionType:d.productionType||"",finalLink:d.finalLink||"",guidance:d.guidance||"",history:access.manage?d.history:undefined};
 }
-const transitions={new:["reviewing","approved","postponed"],reviewing:["new","approved","postponed"],approved:["working","reviewing","postponed"],working:["approved","published","postponed"],postponed:["reviewing","approved","new"],published:["working"]};
+export const MEDIA_TRANSITIONS={new:["reviewing","approved","postponed"],reviewing:["new","approved","postponed"],approved:["working","reviewing","postponed"],working:["approved","published","postponed"],postponed:["reviewing","approved","new"],published:["working"]};
 export function changeMediaIssue(actor,row,input,eligible=[]){
  const access=mediaIssueAccess(actor);
  if(!canSeeIssue(actor,row)||!access.participate)forbid();
@@ -55,7 +55,7 @@ export function changeMediaIssue(actor,row,input,eligible=[]){
   }else if(action==="manage"){
    const before={stage:d.stage,assigneeId:d.assigneeId||null,targetDate:d.targetDate||"",productionType:d.productionType||"",finalLink:d.finalLink||"",guidance:d.guidance||""};
    const stage=input.stage??d.stage;
-   if(!Object.hasOwn(MEDIA_STAGES,stage)||stage!==d.stage&&!transitions[d.stage]?.includes(stage))fail("الانتقال بين الحالتين غير مسموح.");
+   if(!Object.hasOwn(MEDIA_STAGES,stage)||stage!==d.stage&&!MEDIA_TRANSITIONS[d.stage]?.includes(stage))fail("الانتقال بين الحالتين غير مسموح.");
    if(Object.hasOwn(input,"assigneeId")){
     if(input.assigneeId!==null&&input.assigneeId!==""){
      const p=eligible.find(p=>p.id===input.assigneeId);if(!p)fail("اختر عضوًا نشطًا من فريق الإعلام.");

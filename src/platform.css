@@ -330,3 +330,6 @@
 .preview-account-row[aria-pressed=true] { background:#f3e4de;border-color:var(--brand-primary); }
 .preview-confirm { display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding-top:14px; }
 @media(max-width:640px){.account-preview-banner{padding:8px 12px;font-size:12px;}.account-preview-banner .team-button{font-size:12px;padding:8px;}.preview-confirm{flex-direction:column;align-items:stretch;}}
+
+/* Media issue bank: use the existing Sahwa cards, typography and palette. */
+.media-issues-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:22px}.media-issues-stats .platform-card{padding:18px}.media-stat-number{display:block;color:var(--brand-primary);font-size:clamp(24px,4vw,36px);line-height:1.4}.media-issue-title{display:block;text-align:right;color:var(--brand-primary);font-size:21px;margin-block:12px 5px;overflow-wrap:anywhere}.media-issue-title:hover{text-decoration:underline}.media-issue-excerpt{white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.media-issue-card button[aria-pressed=true]{border-color:var(--brand-primary);color:var(--brand-primary)}@media(max-width:640px){.media-issues-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.media-issues-stats .platform-card{padding:13px}.media-issue-title{font-size:18px}}
