@@ -20,11 +20,51 @@ export function createPlatformStore(getClient = getSql) {
     // Sessions and accounts
     async sessionAccount(hash) {
       return one(
-        `SELECT c.id AS "accountId", c.username, c.email, c.is_owner AS "isOwner", c.display_name AS "displayName", c.status AS "accountStatus", c.must_change_password AS "mustChangePassword", ${PERSON}
+        `SELECT c.id AS "accountId", c.username, c.email, c.is_owner AS "isOwner", c.display_name AS "displayName", c.status AS "accountStatus", c.must_change_password AS "mustChangePassword", s.preview_volunteer_id AS "previewVolunteerId", s.preview_expires_at AS "previewExpiresAt", (s.preview_expires_at > now()) AS "previewValid", ${PERSON}
          FROM sahwa_account_sessions s JOIN sahwa_accounts c ON c.id=s.account_id LEFT JOIN sahwa_volunteers v ON v.id=c.volunteer_id
          WHERE s.token_hash=$1 AND s.expires_at>now() AND s.session_version=c.session_version`,
         [hash],
       );
+    },
+    async previewAccounts() {
+      return query(`SELECT v.id, v.full_name AS "fullName", v.university, v.status, c.username
+        FROM sahwa_accounts c JOIN sahwa_volunteers v ON v.id=c.volunteer_id
+        WHERE c.status='active' AND NOT c.is_owner AND NOT c.must_change_password AND v.archived_at IS NULL AND NOT v.is_test
+        ORDER BY v.full_name,v.id`);
+    },
+    async previewAccount(volunteerId) {
+      return one(`SELECT c.id AS "accountId", c.username, c.email, c.status AS "accountStatus", c.must_change_password AS "mustChangePassword", ${PERSON}
+        FROM sahwa_accounts c JOIN sahwa_volunteers v ON v.id=c.volunteer_id
+        WHERE v.id=$1 AND c.status='active' AND NOT c.is_owner AND NOT c.must_change_password AND v.archived_at IS NULL AND NOT v.is_test`,[volunteerId]);
+    },
+    async startPreview(hash, volunteerId) {
+      const result = await query(`WITH changed AS (
+        UPDATE sahwa_account_sessions s SET preview_volunteer_id=$2, preview_expires_at=now()+interval '30 minutes'
+        FROM sahwa_accounts owner WHERE s.token_hash=$1 AND owner.id=s.account_id AND owner.is_owner
+          AND owner.status='active' AND NOT owner.must_change_password AND s.session_version=owner.session_version AND s.expires_at>now()
+          AND s.preview_volunteer_id IS NULL
+          AND EXISTS(SELECT 1 FROM sahwa_accounts c JOIN sahwa_volunteers v ON v.id=c.volunteer_id
+            WHERE v.id=$2 AND c.status='active' AND NOT c.is_owner AND NOT c.must_change_password AND v.archived_at IS NULL AND NOT v.is_test)
+        RETURNING owner.display_name, owner.username, s.preview_volunteer_id
+      ), logged AS (
+        INSERT INTO sahwa_audit_log(id,actor,action,target_volunteer,details,is_test)
+        SELECT $3,LEFT(display_name||' ('||username||')',160),'account.preview-start',preview_volunteer_id,'{"mode":"read-only","minutes":30}'::jsonb,false FROM changed RETURNING id
+      ) SELECT preview_volunteer_id FROM changed`,[hash,volunteerId,randomUUID()]);
+      return result.length>0;
+    },
+    async endPreview(hash) {
+      const result = await query(`WITH previous AS (
+        SELECT s.token_hash,s.preview_volunteer_id,c.display_name,c.username FROM sahwa_account_sessions s JOIN sahwa_accounts c ON c.id=s.account_id
+        WHERE s.token_hash=$1 AND c.is_owner AND c.status='active' AND NOT c.must_change_password AND s.session_version=c.session_version
+          AND s.expires_at>now() AND s.preview_volunteer_id IS NOT NULL FOR UPDATE OF s
+      ), changed AS (
+        UPDATE sahwa_account_sessions s SET preview_volunteer_id=NULL,preview_expires_at=NULL FROM previous p
+        WHERE s.token_hash=p.token_hash RETURNING p.preview_volunteer_id,p.display_name,p.username
+      ), logged AS (
+        INSERT INTO sahwa_audit_log(id,actor,action,target_volunteer,details,is_test)
+        SELECT $2,LEFT(display_name||' ('||username||')',160),'account.preview-end',preview_volunteer_id,'{}'::jsonb,false FROM changed RETURNING id
+      ) SELECT preview_volunteer_id FROM changed`,[hash,randomUUID()]);
+      return result.length>0;
     },
     async saveAccountSession(hash, accountId, expires) {
       const sql = getClient();

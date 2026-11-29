@@ -771,3 +771,44 @@ test("activity history exposes only the relevant sector and records before and a
  assert.equal((await (await events(req("events?view=history","GET",undefined,women.cookie))).json()).history.length,0);
  assert.equal((await events(req("events?view=history","GET",undefined,lead.cookie))).status,403);
 });
+
+test("owner can preview actual accounts read-only without impersonating their credentials",async()=>{
+ const {auth,account,team,forms,events,admin,posts,relations}=handlers();
+ const target=await member("مسؤولة جامعة",{gender:"بنت",university:"بيلجي",roles:[{roleId:"university-women-lead",university:"بيلجي",sector:"women"}]});
+ const ordinary=await member("متطوع",{university:"استنيا"});
+ const testPerson=await member("حساب اختبار",{isTest:true});
+ const owner=cookieOf(await auth(req("auth","POST",{identifier:sharedEmail,password:sharedPassword})));
+ const start=(cookie,id)=>auth(req("auth","POST",{action:"preview-start",volunteerId:id},cookie));
+ const stop=cookie=>auth(req("auth","POST",{action:"preview-end"},cookie));
+ assert.equal((await start(ordinary.cookie,target.id)).status,403);
+ assert.equal((await start(owner,testPerson.id)).status,403);
+ assert.equal((await start(owner,target.id)).status,200);
+ const actual=(await (await auth(req("auth","GET",undefined,target.cookie))).json()).user;
+ const view=(await (await auth(req("auth","GET",undefined,owner))).json()).user;
+ assert.equal(view.id,actual.id);assert.deepEqual(view.nav,actual.nav);assert.deepEqual(view.workspaceTools,actual.workspaceTools);assert.ok(view.preview);
+ assert.ok(!actual.preview);
+ const real=(await (await account(req("account","GET",undefined,target.cookie))).json());
+ assert.deepEqual((await (await account(req("account","GET",undefined,owner))).json()),real);
+ assert.equal((await start(owner,ordinary.id)).status,403);
+ for(const [handler,path,method,input] of [
+  [account,"account","PUT",{personal:{fullName:"تعديل غير مسموح"}}],[account,"account","POST",{currentPassword:PASSWORD,newPassword:"should-not-change"}],
+  [team,"team","POST",{}],[team,"team","DELETE",{}],[events,"events","POST",{}],[events,"events","PUT",{}],
+  [forms,"forms","POST",{}],[forms,"forms","PUT",{}],[admin,"admin","POST",{}],[posts,"posts","POST",{}],[relations,"relations","DELETE",{}]
+ ]){
+  const result=await handler(req(path,method,input,owner));
+  assert.equal(result.status,403,path);
+  assert.equal((await result.json()).code,"PREVIEW_READ_ONLY",path);
+ }
+ assert.equal((await stop(target.cookie)).status,403);
+ assert.equal((await stop(owner)).status,200);
+ const restored=(await (await auth(req("auth","GET",undefined,owner))).json()).user;
+ assert.equal(restored.kind,"owner");assert.ok(!restored.preview);
+ const log=await platform.auditLog(false);
+ assert.ok(log.some(l=>l.action==="account.preview-start"&&l.targetName==="مسؤولة جامعة"));
+ assert.ok(log.some(l=>l.action==="account.preview-end"&&l.targetName==="مسؤولة جامعة"));
+ assert.equal((await start(owner,target.id)).status,200);
+ await db.query("UPDATE sahwa_account_sessions SET preview_expires_at=now()-interval '1 minute' WHERE preview_volunteer_id=$1",[target.id]);
+ assert.equal((await (await auth(req("auth","GET",undefined,owner))).json()).authenticated,false);
+ assert.equal((await account(req("account","PUT",{personal:{fullName:"x"}},owner))).status,401);
+ assert.equal((await stop(owner)).status,200);
+});

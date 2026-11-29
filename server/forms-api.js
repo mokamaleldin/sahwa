@@ -134,7 +134,7 @@ export function createFormsHandler(teamStore, platformStore) {
         const visibleForms = forms.filter((f) => f.active && !f.confidential && formVisibleTo(f, actor)).map(({ routing: _r, ...f }) => f);
         const pendingForms = forms.filter((f) => f.confidential || !f.active).map((f) => ({ id: f.id, title: f.title, description: f.description, confidential: f.confidential }));
         if (actor.kind !== "account") return json({ forms: visibleForms, pending: pendingForms, submissions: [], statuses: STATUSES });
-        const mine = await platformStore.submissionsBy(actor.volunteerId);
+        const mine = (await platformStore.submissionsBy(actor.volunteerId)).filter(s=>!actor.preview || !s.form?.confidential);
         return json({
           forms: visibleForms,
           pending: pendingForms,
