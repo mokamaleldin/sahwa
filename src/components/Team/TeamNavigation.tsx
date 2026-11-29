@@ -2,6 +2,7 @@ import { useState } from "react";
 import { UserRound, ChevronDown, LogOut } from "lucide-react";
 import { Link, NavLink, useLocation, useNavigate } from "../../lib/navigation";
 import { useSession } from "../../auth/useSession";
+import { changeAccountPreview } from "../../lib/sessionClient";
 
 // One navigation for every person; items follow the server-computed
 // permissions. Pages are still guarded on the server.
@@ -55,6 +56,8 @@ export default function TeamNavigation() {
   const navigate = useNavigate();
   const [error, setError] = useState("");
   const [leaving, setLeaving] = useState(false);
+  const [endingPreview,setEndingPreview]=useState(false);
+  async function exitPreview(){setEndingPreview(true);setError("");try{await changeAccountPreview("preview-end");}catch(reason){setError(reason instanceof Error?reason.message:"تعذر إنهاء المعاينة.");setEndingPreview(false);}}
   const nav = user?.nav;
   const { pathname } = useLocation();
   async function logout() {
@@ -113,6 +116,7 @@ export default function TeamNavigation() {
                   <Link to="/team/account?tab=profile">صفحتي العامة</Link>
                 </>
               )}
+              {user?.kind === "owner" && !user?.mustChangePassword && <Link to="/team/admin/preview">معاينة حساب عضو</Link>}
               <Link to="/team/account?tab=security">كلمة المرور والأمان</Link>
               {nav?.achievements && !user?.mustChangePassword && (
                 <Link to="/team/account?tab=achievements">إنجازاتي</Link>
@@ -126,6 +130,7 @@ export default function TeamNavigation() {
           </details>
         </div>
       </header>
+      {user?.preview && <aside className="account-preview-banner" dir="rtl" role="status"><div><strong>معاينة حساب: {user.fullName}</strong><small>للقراءة فقط · حتى {new Date(user.preview.expiresAt).toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Istanbul"})} بتوقيت إسطنبول</small>{error&&<p role="alert">{error}</p>}</div><button type="button" className="team-button" disabled={endingPreview} onClick={()=>void exitPreview()}>{endingPreview?"جارٍ الرجوع…":"العودة إلى حساب الإدارة"}</button></aside>}
       {workspace && !user?.mustChangePassword && Boolean(user?.workspaceTools?.length) && (
         <div className="page-container workspace-navigation">
           <WorkspaceNavigation pathname={pathname} tools={user?.workspaceTools || []} />

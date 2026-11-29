@@ -17,6 +17,8 @@ const get = <T,>(view: string) => teamRequest<T>({}, `/api/admin?view=${view}`);
 
 const ACTIONS: Record<string, string> = {
   "account.login": "تسجيل دخول",
+  "account.preview-start": "بدء معاينة حساب",
+  "account.preview-end": "إنهاء معاينة حساب",
   "account.create": "إنشاء حساب",
   "account.reset": "إعادة ضبط كلمة مرور",
   "account.suspend": "إيقاف حساب",

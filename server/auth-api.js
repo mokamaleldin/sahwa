@@ -1,6 +1,7 @@
 import { verifyPassword, expiredCookie, sameOrigin, readSessionToken, tokenHash } from "./auth.js";
 import { json, readInput, errorResponse } from "./http.js";
-import { currentActor, createAccountSession, sessionUser } from "./platform/session.js";
+import { UUID } from "./team-data.js";
+import { currentActor, createAccountSession, sessionUser, forbidden } from "./platform/session.js";
 
 // Keeps timing similar when an account does not exist.
 const DUMMY_HASH = "scrypt$16384$00000000000000000000000000000000$" + "0".repeat(64);
@@ -19,11 +20,22 @@ export function createAuthHandler(store, platformStore) {
       if (request.method === "DELETE") {
         if (!sameOrigin(request)) return json({ error: "أعد تحميل الصفحة وحاول مجددًا." }, 403);
         const token = readSessionToken(request);
-        if (token && platformStore) await platformStore.deleteAccountSession(tokenHash(token));
+        if (token && platformStore) { await platformStore.endPreview(tokenHash(token)); await platformStore.deleteAccountSession(tokenHash(token)); }
         return json({ authenticated: false, user: null }, 200, { "Set-Cookie": expiredCookie(request) });
       }
       if (request.method !== "POST") return json({ error: "طريقة طلب غير متاحة." }, 405);
       const input = await readInput(request, 2048);
+      if (input.action === "preview-start" || input.action === "preview-end") {
+        const token = readSessionToken(request);
+        const hash = token && tokenHash(token);
+        const row = hash && await platformStore.sessionAccount(hash);
+        if (!row?.isOwner || row.accountStatus !== "active" || row.mustChangePassword) throw forbidden();
+        if (input.action === "preview-start") {
+          if (row.previewVolunteerId || typeof input.volunteerId !== "string" || !UUID.test(input.volunteerId)) throw forbidden();
+          if (!(await platformStore.startPreview(hash,input.volunteerId))) throw forbidden("هذا الحساب غير متاح للمعاينة.");
+        } else if (!(await platformStore.endPreview(hash))) throw forbidden("لا توجد معاينة نشطة.");
+        return json({changed:true});
+      }
       const identifier = input.identifier ?? input.email;
       if (typeof identifier !== "string" || identifier.length > 254 || typeof input.password !== "string" || input.password.length > 256)
         return json({ error: "راجع بيانات الدخول." }, 400);
@@ -41,7 +53,7 @@ export function createAuthHandler(store, platformStore) {
         return json({ error: "انتهت صلاحية كلمة المرور المؤقتة. اطلب من المسؤول إعادة ضبط الحساب." }, 401);
       const cookie = await createAccountSession(account.accountId, input.remember !== false, request, platformStore);
       const previous = readSessionToken(request);
-      if (previous) await platformStore.deleteAccountSession(tokenHash(previous));
+      if (previous) { await platformStore.endPreview(tokenHash(previous)); await platformStore.deleteAccountSession(tokenHash(previous)); }
       const actor = await currentActor(new Request(request.url, { headers: { cookie: cookie.split(";")[0] } }), stores);
       if (actor) {
         await platformStore.audit({
