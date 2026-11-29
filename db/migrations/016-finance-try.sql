@@ -1,0 +1,2 @@
+ALTER TABLE sahwa_finance_state ADD COLUMN IF NOT EXISTS try_only_at timestamptz NOT NULL DEFAULT now();
+UPDATE sahwa_form_definitions f SET fields=(SELECT jsonb_agg(CASE WHEN item->>'id'='currency' THEN jsonb_set(item,'{options}','["TRY"]'::jsonb) ELSE item END ORDER BY ord) FROM jsonb_array_elements(f.fields) WITH ORDINALITY AS a(item,ord)),revision=revision+1 WHERE slug='financial-request' AND EXISTS(SELECT 1 FROM jsonb_array_elements(f.fields) x WHERE x->>'id'='currency' AND x->'options'<>'["TRY"]'::jsonb);
