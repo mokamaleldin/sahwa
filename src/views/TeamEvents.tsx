@@ -304,8 +304,14 @@ export default function TeamEvents({ openNew = false }: { openNew?: boolean } = 
     setNotice(
       editing ? "تم حفظ التعديلات." : "تمت إضافة الفعالية إلى سجل صحوة.",
     );
-    setQuery("");
-    setPage(1);
+    // Editing a record must not interrupt a pass through the current results.
+    // Only a new event resets the search and returns to the newest records.
+    if (!editing) {
+      setQuery("");
+      setPage(1);
+    } else {
+      setPage(current);
+    }
   }
   async function removeEvent(target: SahwaEvent) {
     await teamRequest(
