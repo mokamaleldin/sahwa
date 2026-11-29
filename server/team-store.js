@@ -24,6 +24,15 @@ const values = (p) => [
 ];
 export function createTeamStore(getClient = getSql) {
   const query = (statement, params = []) =>
+  function auditedEventQuery(statement,params,audit,action,id){
+    if(!audit)return query(statement,params);
+    const n=params.length;
+    const {actor,scope,before}=audit;
+    const summary={recordId:id,scope,before,title:before?.title||""};
+    const after=action==="event.delete"?"NULL::jsonb":"jsonb_build_object('title',title,'eventDate',COALESCE(event_date::text,''),'responsibleId',responsible_id,'attendance',attendance,'notes',notes,'progress',progress,'audience',audience,'university',university,'sector',sector,'team',team)";
+    const sql="WITH changed AS ("+statement+"), logged AS (INSERT INTO sahwa_audit_log(id,actor,actor_volunteer,action,details,is_test) SELECT $"+(n+1)+",$"+(n+2)+",$"+(n+3)+",$"+(n+4)+",$"+(n+5)+"::jsonb || jsonb_build_object('title',title,'after',"+after+"),$"+(n+6)+" FROM changed RETURNING id) SELECT id FROM changed";
+    return query(sql,[...params,randomUUID(),actor.fullName,actor.volunteerId,action,JSON.stringify(summary),actor.isTest]);
+  }
     getClient().query(statement, params);
   async function eventById(id) {
     return (
@@ -116,8 +125,8 @@ export function createTeamStore(getClient = getSql) {
     eventById,
     async createEvent(event, scope = {}) {
       const id = randomUUID();
-      await query(
-        `INSERT INTO sahwa_events(id,title,event_date,responsible_id,responsible,attendance,notes,university,sector,audience,is_test,team,created_by_volunteer,progress) VALUES ($1,$2,$3,$4,'',$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+      await auditedEventQuery(
+        `INSERT INTO sahwa_events(id,title,event_date,responsible_id,responsible,attendance,notes,university,sector,audience,is_test,team,created_by_volunteer,progress) VALUES ($1,$2,$3,$4,'',$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
         [
           id,
           event.title,
@@ -129,13 +138,13 @@ export function createTeamStore(getClient = getSql) {
           scope.sector ?? null,
           scope.audience ?? "private",
           Boolean(scope.isTest), scope.team || null, scope.creatorId || null, scope.progress || null,
-        ],
+        ], scope.audit,"event.create",id,
       );
       return eventById(id);
     },
     async updateEvent(id, revision, event, options = {}) {
-      const rows = await query(
-        `UPDATE sahwa_events SET title=$3,event_date=$4,responsible_id=$5,responsible=CASE WHEN $8::boolean AND responsible_id IS NULL THEN responsible ELSE '' END,attendance=$6,notes=$7,audience=COALESCE($9,audience),progress=CASE WHEN $10::boolean THEN $11::text ELSE progress END,revision=revision+1,updated_at=now() WHERE id=$1 AND revision=$2 RETURNING id`,
+      const rows = await auditedEventQuery(
+        `UPDATE sahwa_events SET title=$3,event_date=$4,responsible_id=$5,responsible=CASE WHEN $8::boolean AND responsible_id IS NULL THEN responsible ELSE '' END,attendance=$6,notes=$7,audience=COALESCE($9,audience),progress=CASE WHEN $10::boolean THEN $11::text ELSE progress END,revision=revision+1,updated_at=now() WHERE id=$1 AND revision=$2 RETURNING *`,
         [
           id,
           revision,
@@ -145,15 +154,15 @@ export function createTeamStore(getClient = getSql) {
           event.attendance,
           event.notes,
           Boolean(event.preserveLegacyResponsible), options.audience ?? null, Object.hasOwn(options, "progress"), options.progress ?? null,
-        ],
+        ], options.audit,"event.edit",id,
       );
       if (!rows.length) throw conflict();
       return eventById(id);
     },
-    async deleteEvent(id, revision) {
-      const rows = await query(
-        "DELETE FROM sahwa_events WHERE id=$1 AND revision=$2 RETURNING id",
-        [id, revision],
+    async deleteEvent(id, revision, audit) {
+      const rows = await auditedEventQuery(
+        "DELETE FROM sahwa_events WHERE id=$1 AND revision=$2 RETURNING *",
+        [id, revision], audit,"event.delete",id,
       );
       if (!rows.length) throw conflict();
     },

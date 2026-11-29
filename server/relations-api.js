@@ -29,7 +29,7 @@ export function relationAbilities(actor, record) {
   const remove = view && !denied(actor,"relations.delete",target) && (can(actor,"relations.delete",target) && manager || acl.delete === true);
   return { view, canEdit:edit, canDelete:remove, canAssign:manager };
 }
-function snapshot(r) { return { details:r.details, ownerId:r.ownerId, access:r.access || {} }; }
+
 
 export function createRelationsHandler(teamStore, platformStore) {
   return async (request) => {
@@ -72,12 +72,12 @@ export function createRelationsHandler(teamStore, platformStore) {
       if(!creating && !abilities.canEdit && !(input.action==="access" && abilities.canAssign)) throw forbidden();
       const previousOwner=creating?actor.volunteerId:record.ownerId;
       const ownerId=input.ownerId===undefined?previousOwner:input.ownerId||null;
-      const eligible=id=>teamMembers.some(a=>a.volunteerId===id && a.university===university);
+      const activePeople = new Set((await platformStore.people(actor.isTest)).filter(p=>p.status==="نشط").map(p=>p.id));
+      const eligible=id=>activePeople.has(id)&&teamMembers.some(a=>a.volunteerId===id && a.university===university);
       if(ownerId!==previousOwner && (!can(actor,"relations.manage",target)||(ownerId&&!eligible(ownerId)))) throw forbidden();
       const details=input.action==="access" && record ? record.details : fields(input);
       if(creating){
         const id=await platformStore.registerRelation(actor,university,details,ownerId);
-        await platformStore.audit({actor:actor.fullName,actorVolunteer:actor.volunteerId,action:"relation.create",details:{recordId:id,name:details.name,scope:target,before:null,after:{details,ownerId,access:{}}},isTest:actor.isTest});
         return json({id},201);
       }
       let access=record.access||{};

@@ -1,7 +1,7 @@
 import { recordVersion, validateEvent, TeamError } from "./team-data.js";
 import { json, readInput, errorResponse } from "./http.js";
 import { requireActor, forbidden } from "./platform/session.js";
-import { can, canAny, denied, eventTarget, operationScopes, scopeMatches, scopesFor, volunteerTargets } from "./platform/access.js";
+import { can, canAny, denied, isGlobalAdmin, eventTarget, operationScopes, scopeMatches, scopesFor, volunteerTargets } from "./platform/access.js";
 import { todayInIstanbul } from "../shared/team-options.js";
 import { CENTRAL, sectorForGender } from "../shared/platform-roles.js";
 
@@ -64,6 +64,11 @@ function progressValue(value) {
   return value;
 }
 
+function activityHistory(actor, scope) {
+  if(isGlobalAdmin(actor)) return true;
+  return Boolean(scope && ["central-activities","internal-activities","university-team"].includes(scope.team) && actor.assignments.some(a=>a.roleId==="central-activities-lead" && a.sector===scope.sector) && can(actor,"events.manage",scope));
+}
+function eventSnapshot(e){if(!e)return null;const {title,eventDate,responsibleId,attendance,notes,progress,audience,university,sector,team}=e;return {title,eventDate,responsibleId,attendance,notes,progress,audience,university,sector,team};}
 export function createEventsHandler(store, platformStore) {
   return async (request) => {
     try {
@@ -72,11 +77,17 @@ export function createEventsHandler(store, platformStore) {
       const options = operationScopes(actor, "events.create");
       const present = (e) => ({ ...e, canEdit: editable(actor, e), canDelete: deletable(actor, e), canPublish: can(actor, "events.publish", eventTarget(e)) || (isLegacyUntagged(e) && hasWideEventRight(actor, "events.publish", e)) });
       if (request.method === "GET") {
+        const canHistory=isGlobalAdmin(actor)||actor.assignments.some(a=>a.roleId==="central-activities-lead"&&canAny(actor,"events.manage"));
+        if(new URL(request.url).searchParams.get("view")==="history"){
+          if(!canHistory)throw forbidden();
+          const history=(await platformStore.domainHistory(isTest,"event")).filter(h=>activityHistory(actor,h.details.scope)).slice(0,200);
+          return json({history});
+        }
         if (!canAny(actor, "events.view") && !options.length) throw forbidden();
         const events = canAny(actor, "events.view") ? await store.listEvents(isTest, actor.permissions) : [];
         const editTargets = events.filter((e) => editable(actor, e)).map(eventTarget);
         const volunteers = options.length || editTargets.length ? await responsibleOptions(platformStore, actor, [...options, ...editTargets]) : [];
-        return json({ events: events.map(present), volunteers, scopes: options.map((s) => ({ ...s, canPublish: can(actor, "events.publish", eventTarget(s)) })), canCreate: options.length > 0 });
+        return json({ events: events.map(present), volunteers, scopes: options.map((s) => ({ ...s, canPublish: can(actor, "events.publish", eventTarget(s)) })), canCreate: options.length > 0, canHistory });
       }
       if (!["POST", "PUT", "DELETE"].includes(request.method)) return json({ error: "طلب غير متاح." }, 405);
       const input = await readInput(request);
@@ -88,8 +99,7 @@ export function createEventsHandler(store, platformStore) {
       const target = eventTarget(scope);
       if (request.method === "DELETE") {
         if (!deletable(actor, existing)) throw forbidden();
-        await store.deleteEvent(input.id, input.revision);
-        await platformStore.audit({ actor: actor.fullName, actorVolunteer: actor.volunteerId, action: "event.delete", details: { title: existing.title }, isTest });
+        await store.deleteEvent(input.id, input.revision, {actor,scope:target,before:eventSnapshot(existing)});
         return json({ deleted: true });
       }
       if (!creating && !editable(actor, existing)) throw forbidden();
@@ -106,8 +116,8 @@ export function createEventsHandler(store, platformStore) {
       const progress = input.progress === undefined ? existing?.progress || null : progressValue(input.progress);
       if (progress === "completed" && (!event.eventDate || event.eventDate > todayInIstanbul())) throw new TeamError("اختر تاريخًا صحيحًا للفعالية المكتملة.");
       const saved = creating
-        ? await store.createEvent(event, { ...scope, audience, progress, creatorId: actor.volunteerId, isTest })
-        : await store.updateEvent(input.id, input.revision, event, { audience, progress });
+        ? await store.createEvent(event, { ...scope, audience, progress, creatorId: actor.volunteerId, isTest, audit:{actor,scope:target,before:null} })
+        : await store.updateEvent(input.id, input.revision, event, { audience, progress, audit:{actor,scope:target,before:eventSnapshot(existing)} });
       return json({ event: present(saved) }, creating ? 201 : 200);
     } catch (error) {
       return errorResponse(error);

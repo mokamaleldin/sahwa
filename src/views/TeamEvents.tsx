@@ -17,6 +17,7 @@ import {
   UserRound,
   UsersRound,
 } from "lucide-react";
+import DomainHistory from "../components/Team/DomainHistory";
 import PageHeading from "../components/shared/PageIdentity";
 import EventForm from "../components/Team/EventForm";
 import TeamDialog from "../components/Team/TeamDialog";
@@ -191,6 +192,8 @@ export default function TeamEvents({ openNew = false }: { openNew?: boolean } = 
   const [volunteers, setVolunteers] = useState<ResponsibleVolunteer[]>([]);
   const [scopes, setScopes] = useState<EventScope[]>([]);
   const [canCreate, setCanCreate] = useState(false);
+  const [canHistory,setCanHistory]=useState(false);
+  const [showHistory,setShowHistory]=useState(false);
   const [events, setEvents] = useState<SahwaEvent[]>([]),
     [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
@@ -210,12 +213,14 @@ export default function TeamEvents({ openNew = false }: { openNew?: boolean } = 
         volunteers: ResponsibleVolunteer[];
         scopes?: EventScope[];
         canCreate?: boolean;
+        canHistory?: boolean;
       }>({ signal }, "/api/events");
       if (!signal?.aborted) {
         setEvents(data.events);
         setVolunteers(data.volunteers);
         setScopes(data.scopes || []);
         setCanCreate(data.canCreate === true);
+        setCanHistory(data.canHistory === true);
         setSelected((curr) => (curr ? data.events.find((e) => e.id === curr.id) || null : null));
         if (openNew && data.canCreate) setEditing(null);
       }
@@ -325,7 +330,8 @@ export default function TeamEvents({ openNew = false }: { openNew?: boolean } = 
         title="سجل الفعاليات"
         description="ما أنجزناه معًا، محفوظ في سجل واحد لجميع أهل صحوة."
       />
-      <section aria-label="فعاليات صحوة">
+      {canHistory && <div className="platform-tabs mb-4"><button aria-selected={!showHistory} onClick={()=>setShowHistory(false)}>سجل الفعاليات</button><button aria-selected={showHistory} onClick={()=>setShowHistory(true)}>سجل التغييرات</button></div>}
+      {showHistory && canHistory ? <DomainHistory domain="events"/> : <section aria-label="فعاليات صحوة">
         <div className="team-directory-toolbar">
           <div className="flex items-center gap-3">
             <span className="team-icon team-icon-small">
@@ -430,7 +436,7 @@ export default function TeamEvents({ openNew = false }: { openNew?: boolean } = 
                 </table>
               </div>
             </details>
-          </section>
+          </section>}
         )}
         <search>
           <label className="team-search">

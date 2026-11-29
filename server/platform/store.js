@@ -347,14 +347,15 @@ export function createPlatformStore(getClient = getSql) {
     },
     async registerRelation(actor, university, details, ownerId) {
       const id = randomUUID();
-      const rows = await query(`INSERT INTO sahwa_form_submissions
+      const rows = await query(`WITH changed AS (INSERT INTO sahwa_form_submissions
           (id,form_id,form_snapshot,answers,relation_record,route_role,route_university,relation_owner,direct_relation,status,is_test,submitter_volunteer)
         SELECT $1,f.id,jsonb_build_object('id',f.id,'title',f.title,'confidential',false),'{}'::jsonb,$2::jsonb,
           CASE WHEN $3::text IS NULL THEN 'central-relations-lead' ELSE 'university-relations-lead' END,$3,$4,true,'accepted',$5,$7
         FROM sahwa_form_definitions f WHERE f.slug='relations-bank' AND NOT f.confidential
           AND sahwa_scope_allows($6::jsonb,'relations.create',COALESCE($3,'*central*'),NULL,
             CASE WHEN $3::text IS NULL THEN 'central-relations' ELSE 'university-relations' END)
-        RETURNING id`, [id, JSON.stringify(details), university, ownerId, actor.isTest, JSON.stringify(actor.permissions), actor.volunteerId]);
+        RETURNING id), logged AS (INSERT INTO sahwa_audit_log(id,actor,actor_volunteer,action,details,is_test)
+          SELECT $8,$9,$7,'relation.create',$10::jsonb,$5 FROM changed RETURNING id) SELECT id FROM changed`, [id, JSON.stringify(details), university, ownerId, actor.isTest, JSON.stringify(actor.permissions), actor.volunteerId, randomUUID(), actor.fullName, JSON.stringify({recordId:id,name:details.name,scope:{university:university||"*central*",sector:null,team:university?"university-relations":"central-relations"},before:null,after:{details,ownerId,access:{}}})]);
       if (!rows.length) throw conflict();
       return id;
     },
