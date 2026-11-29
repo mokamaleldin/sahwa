@@ -199,7 +199,7 @@ export function applyFinance(original,actor,input,{units,people,events=[]}){
    }else if(action==="pay"){
     const n=amount(input.amount);if(n>a.cashReserved)fail("المبلغ يتجاوز الجزء المعتمد غير المصروف.");
     const w=findWallet(state,input.walletId,r.currency);
-    entry(state,actor,command,{type:"expense",title:r.title,requestId:r.id,budgetId:r.budgetId,unitId:r.unitId,eventId:r.eventId,amount:n,currency:r.currency,walletId:w.id,date:date(input.date),...docs(input,false)});
+    entry(state,actor,command,{type:"expense",title:r.title,requestId:r.id,budgetId:r.budgetId,unitId:r.unitId,eventId:r.eventId,amount:n,currency:r.currency,walletId:w.id,date:date(input.date),...docs(input,true)});
     if(input.close===true||a.cashReserved===n){if(a.outstanding)fail("توجد أموال سابقة لم تتم تسويتها.");r.status="complete";}
     addNote(r,actor,"pay");
    }else if(action==="settle"){
@@ -221,9 +221,9 @@ export function applyFinance(original,actor,input,{units,people,events=[]}){
    entry(state,actor,command,{type:"correction",title:"تصحيح "+e.reference,originalId:e.id,currency:e.currency,amount:e.amount,budgetId:e.budgetId||null,unitId:e.unitId||null,date:date(input.date),note:txt(input.note,"سبب التصحيح",600)});
   }else{
    let w;
-   if(action==="income"&&!input.walletId){const c=currency(input.currency);w=state.wallets.find(w=>w.currency===c&&w.name==="الرصيد العام");if(!w){w={id:randomUUID(),name:"الرصيد العام",currency:c};state.wallets.push(w);}}else w=findWallet(state,input.walletId);
+   if(action==="income"&&!input.walletId){const c=currency(input.currency);if(c==="USD")fail("سجل الإيرادات بالليرة أو اليورو.");const matching=state.wallets.filter(w=>w.currency===c);w=matching.length===1?matching[0]:matching.find(w=>w.name==="الرصيد العام");if(!w){w={id:randomUUID(),name:"الرصيد العام",currency:c};state.wallets.push(w);}}else w=findWallet(state,input.walletId);
    const n=amount(input.amount);
-   const common={title:txt(input.title,"عنوان المعاملة",160),currency:w.currency,walletId:w.id,amount:n,date:date(input.date),note:txt(input.note,"الملاحظات",600,false),...docs(input,false)};
+   const common={title:txt(input.title,"عنوان المعاملة",160),currency:w.currency,walletId:w.id,amount:n,date:date(input.date),note:txt(input.note,"الملاحظات",600,false),...docs(input,action==="expense")};
    if(action==="transfer"){
     const to=findWallet(state,input.toWalletId);if(to.id===w.id)fail("اختر مصدرًا آخر.");
     const targetAmount=amount(input.toAmount),fee=amount(input.fee||"0",true);
