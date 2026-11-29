@@ -86,18 +86,6 @@ function docs(input,required=false){
 }
 function unit(id,units){const u=units.find(x=>x.id===id);if(!u)fail("اختر جهة معتمدة.");return u;}
 function findWallet(state,id,c){const w=state.wallets.find(w=>w.id===id);if(!w||c&&w.currency!==c)fail("مصدر الأموال أو العملة غير صحيح.");return w;}
-function findBudget(state,id,u,c,on){
- const b=state.budgets.find(b=>b.id===id);
- if(!b||b.unitId!==u||b.currency!==c||b.from&&on<b.from||b.to&&on>b.to)fail("اختر ميزانية معتمدة لهذه الجهة والفترة والعملة.");
- return b;
-}
-function checkAllocated(state,c){
- const allocated=sum(state.budgets.filter(b=>b.currency===c),b=>b.amount);
- if(allocated>state.limits[c].allocation)fail("تتجاوز الميزانيات سقف التخصيص المعتمد.",409);
- const remaining=sum(state.budgets.filter(b=>b.currency===c),b=>b.amount-budgetSummary(state,b).spent);
- const totals=financeSummary(state)[c];
- if(remaining>totals.owned-totals.reserve)fail("التخصيص يتجاوز الأموال المملوكة بعد الاحتياطي.",409);
-}
 function actorStamp(actor){return {id:actor.volunteerId||null,accountId:actor.accountId||actor.id,name:actor.fullName};}
 function isSelf(actor,r){return r.requester.accountId===(actor.accountId||actor.id)||Boolean(actor.volunteerId&&r.requester.id===actor.volunteerId);}
 function addNote(r,actor,kind,message=""){r.history.push({id:randomUUID(),actor:actorStamp(actor),kind,message,at:new Date().toISOString()});}
@@ -153,7 +141,7 @@ export function applyFinance(original,actor,input,{units,people,events=[]}){
  }else if(action==="request"){
   const u=requestUnits(actor,state,units).find(x=>x.id===input.unitId);if(!u)forbid();
   if(!["TRY","EUR"].includes(input.currency))fail("اختر الليرة أو اليورو.");
-  const r={id:randomUUID(),title:txt(input.title,"عنوان الطلب",160),unitId:u.id,unitTitle:u.title,currency:currency(input.currency),requested:amount(input.amount),approved:0,details:txt(input.details,"تفاصيل المصروف",3000),needDate:date(input.needDate),eventId:getEvent(input.eventId),requester:{...actorStamp(actor),roles:actor.assignments.map(a=>a.roleId),university:actor.university,sector:actor.sector},document:validateAttachment(input.document),extraAnswers:input.extraAnswers||{},extraFields:input.extraFields||[],status:"review",escalated:false,budgetId:null,createdAt:new Date().toISOString(),history:[],proof:null,reason:""};
+  const r={id:randomUUID(),title:txt(input.title,"عنوان الطلب",160),unitId:u.id,unitTitle:u.title,currency:currency(input.currency),requested:amount(input.amount),approved:0,details:txt(input.details,"تفاصيل المصروف",3000),needDate:date(input.needDate),eventId:getEvent(input.eventId),requester:{...actorStamp(actor),roles:actor.assignments.map(a=>a.roleId),university:actor.university,sector:actor.sector},document:validateAttachment(input.document),extraAnswers:input.extraAnswers||{},extraFields:input.extraFields||[],status:"review",simple:true,escalated:false,budgetId:null,createdAt:new Date().toISOString(),history:[],proof:null,reason:""};
   addNote(r,actor,"request");state.requests.push(r);details={requestId:r.id,title:r.title};
  }else if(["review","request-more","proof","deliver","pay","settle","cancel","note"].includes(action)){
   const r=state.requests.find(r=>r.id===input.id);if(!r)fail("الطلب غير موجود.",404);const a=requestAmounts(state,r);
@@ -180,7 +168,7 @@ export function applyFinance(original,actor,input,{units,people,events=[]}){
    }else fail("قرار غير صحيح.");
    addNote(r,actor,decision,note);
   }else if(action==="cancel"){
-   if(mode==="requester")own(r);else if(mode==="oversight")forbid();
+   if(mode!=="operator")own(r);
    if(!["review","more","approved"].includes(r.status)||a.delivered||a.spent)fail("لا يمكن إلغاء طلب سبق الصرف عليه.");
    r.status="cancelled";addNote(r,actor,"cancel",txt(input.note,"سبب الإلغاء",600));
   }else if(action==="proof"){
@@ -192,6 +180,7 @@ export function applyFinance(original,actor,input,{units,people,events=[]}){
    if(action==="settle"&&mode==="oversight"){oversight();if(!r.escalated||!r.requester.roles.includes("finance-lead"))forbid();}else op();
    if(!OPEN_STATES.includes(r.status))fail("الطلب غير معتمد أو مكتمل.");
    if(action==="deliver"){
+    if(r.simple)fail("سجّل المصروف الفعلي مباشرة.",409);
     const n=amount(input.amount);if(n>a.cashReserved)fail("المبلغ يتجاوز الجزء المعتمد غير المسلم.");
     const w=findWallet(state,input.walletId,r.currency);const personId=input.personId;if(!knownPerson(personId)||personId!==r.requester.id)fail("اختر مقدم الطلب مستلمًا للأموال.");
     entry(state,actor,command,{type:"delivery",title:r.title,requestId:r.id,budgetId:r.budgetId,unitId:r.unitId,eventId:r.eventId,personId,amount:n,currency:r.currency,walletId:w.id,date:date(input.date),method:txt(input.method,"طريقة التسليم",100),document:validateAttachment(input.document)});
@@ -199,7 +188,7 @@ export function applyFinance(original,actor,input,{units,people,events=[]}){
    }else if(action==="pay"){
     const n=amount(input.amount);if(n>a.cashReserved)fail("المبلغ يتجاوز الجزء المعتمد غير المصروف.");
     const w=findWallet(state,input.walletId,r.currency);
-    entry(state,actor,command,{type:"expense",title:r.title,requestId:r.id,budgetId:r.budgetId,unitId:r.unitId,eventId:r.eventId,amount:n,currency:r.currency,walletId:w.id,date:date(input.date),...docs(input,true)});
+    entry(state,actor,command,{type:"expense",title:r.title,requestId:r.id,budgetId:r.budgetId,unitId:r.unitId,eventId:r.eventId,amount:n,currency:r.currency,walletId:w.id,date:date(input.date),note:txt(input.note,"الملاحظات",600,false),...docs(input,true)});
     if(input.close===true||a.cashReserved===n){if(a.outstanding)fail("توجد أموال سابقة لم تتم تسويتها.");r.status="complete";}
     addNote(r,actor,"pay");
    }else if(action==="settle"){
@@ -214,7 +203,7 @@ export function applyFinance(original,actor,input,{units,people,events=[]}){
     }
    }
   }
- }else if(["income","expense","transfer","correction"].includes(action)){
+ }else if(["income","expense","correction"].includes(action)){
   op();if(!state.opening?.approvedAt)fail("اعتمد الرصيد الافتتاحي أولًا.");
   if(action==="correction"){
    const e=state.ledger.find(x=>x.id===input.id);if(!e||e.requestId||!["income","expense","transfer"].includes(e.type)||state.ledger.some(l=>l.originalId===e.id))fail("هذه المعاملة تحتاج مراجعة خاصة ولا يمكن عكسها مباشرة.");
@@ -222,19 +211,12 @@ export function applyFinance(original,actor,input,{units,people,events=[]}){
   }else{
    let w;
    if(action==="income"&&!input.walletId){const c=currency(input.currency);if(c==="USD")fail("سجل الإيرادات بالليرة أو اليورو.");const matching=state.wallets.filter(w=>w.currency===c);w=matching.length===1?matching[0]:matching.find(w=>w.name==="الرصيد العام");if(!w){w={id:randomUUID(),name:"الرصيد العام",currency:c};state.wallets.push(w);}}else w=findWallet(state,input.walletId);
+   if(w.currency==="USD")fail("سجل المعاملات الجديدة بالليرة أو اليورو.");
    const n=amount(input.amount);
    const common={title:txt(input.title,"عنوان المعاملة",160),currency:w.currency,walletId:w.id,amount:n,date:date(input.date),note:txt(input.note,"الملاحظات",600,false),...docs(input,action==="expense")};
-   if(action==="transfer"){
-    const to=findWallet(state,input.toWalletId);if(to.id===w.id)fail("اختر مصدرًا آخر.");
-    const targetAmount=amount(input.toAmount),fee=amount(input.fee||"0",true);
-    if(to.currency===w.currency&&targetAmount!==n)fail("التحويل بين مصدرين بالعملة نفسها يجب أن يتطابق.");
-    if(to.currency!==w.currency&&financeSummary(state)[w.currency].available<n+fee)fail("لا يكفي الرصيد المتاح للتحويل.");
-    if(fee>state.limits[w.currency].approval)fail("الرسوم تتجاوز التفويض.");
-    entry(state,actor,command,{...common,type:"transfer",toWalletId:to.id,toCurrency:to.currency,toAmount:targetAmount,fee,exchangeRate:targetAmount/n});
-   }else{
-    let b=null;let u=null;if(action==="expense"){if(input.personId&&(!knownPerson(input.personId)||input.personId===actor.volunteerId))fail("المصروف الشخصي يحتاج طلبًا واعتمادًا مستقلًا.",403);u=unit(input.unitId,units);}
-    entry(state,actor,command,{...common,type:action,budgetId:b?.id||null,unitId:u?.id||null,personId:action==="expense"?(input.personId||null):null,eventId:getEvent(input.eventId)});
-   }
+   let u=null;if(action==="expense"){if(input.personId&&(!knownPerson(input.personId)||input.personId===actor.volunteerId))fail("المصروف الشخصي يحتاج طلبًا واعتمادًا مستقلًا.",403);u=unit(input.unitId,units);}
+   entry(state,actor,command,{...common,type:action,budgetId:null,unitId:u?.id||null,personId:action==="expense"?(input.personId||null):null,eventId:getEvent(input.eventId)});
+
   }
  }else fail("إجراء غير معروف.");
  assertInvariants(state);
