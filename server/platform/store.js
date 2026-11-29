@@ -361,7 +361,7 @@ export function createPlatformStore(getClient = getSql) {
       );
     },
     // Exact recipient selector matching in SQL; broad administration does not grant response access.
-    async routedSubmissions(actor) {
+    async routedSubmissions(actor, existenceOnly=false) {
       return query(`SELECT ${SUBMISSION}, v.full_name AS "submitterName", v.university AS "submitterUniversity"
         FROM sahwa_form_submissions s JOIN sahwa_form_definitions f ON f.id=s.form_id
         LEFT JOIN sahwa_volunteers v ON v.id=s.submitter_volunteer
@@ -369,13 +369,13 @@ export function createPlatformStore(getClient = getSql) {
         AND NOT f.confidential AND NOT COALESCE((s.form_snapshot->>'confidential')::boolean,false)
         AND f.slug NOT IN ('general-suggestions','complaints','suggestion-to-lead')
         AND EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(s.route_targets,jsonb_build_array(jsonb_build_object('roleId',s.route_role,'university',s.route_university,'sector',s.route_sector)))) t
-          WHERE (t->>'personId'=$2::text OR EXISTS (SELECT 1 FROM jsonb_array_elements($3::jsonb) a
+          WHERE ((t->>'personId'=$2::text AND (t->>'university' IS NULL OR t->>'university'=$4::text) AND (t->>'sector' IS NULL OR t->>'sector'=$5::text)) OR EXISTS (SELECT 1 FROM jsonb_array_elements($3::jsonb) a
             WHERE a->>'roleId'=t->>'roleId' AND (t->>'university' IS NULL OR a->>'university'=t->>'university')
             AND (t->>'sector' IS NULL OR a->>'sector'=t->>'sector')))
-        ) ORDER BY s.created_at DESC`,[actor.isTest,actor.volunteerId||null,JSON.stringify(actor.status==="نشط"?actor.assignments:[])]);
+        ) ORDER BY s.created_at DESC${existenceOnly?" LIMIT 20":""}`,[actor.isTest,actor.status==="نشط"?actor.volunteerId:null,JSON.stringify(actor.status==="نشط"?actor.assignments:[]),actor.university||null,actor.sector||null]);
     },
     async submission(id) {
-      return one(`SELECT ${SUBMISSION}, s.is_test AS "isTest", s.relation_record AS "relationRecord", s.relation_owner AS "relationOwner", s.relation_access AS "relationAccess", s.relation_archived_at AS "relationArchivedAt" FROM sahwa_form_submissions s WHERE s.id=$1`, [id]);
+      return one(`SELECT ${SUBMISSION}, s.is_test AS "isTest", s.archived_from_inbox_at AS "archivedFromInboxAt", s.direct_relation AS "directRelation", s.relation_record AS "relationRecord", s.relation_owner AS "relationOwner", s.relation_access AS "relationAccess", s.relation_archived_at AS "relationArchivedAt" FROM sahwa_form_submissions s WHERE s.id=$1`, [id]);
     },
     async respond(id, revision, status, response, by, audit = null) {
       const update = "UPDATE sahwa_form_submissions SET status=$3, response=$4, responded_by=$5, revision=revision+1, updated_at=now() WHERE id=$1 AND revision=$2 RETURNING id";

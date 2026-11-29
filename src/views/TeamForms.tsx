@@ -1,28 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ArrowUpLeft, Inbox, Loader2, Lock, Settings2 } from "lucide-react";
+import { ArrowUpLeft, Inbox, Loader2, Settings2 } from "lucide-react";
 import { Helmet } from "react-helmet-async";
 import Link from "next/link";
 import PageHeading from "../components/shared/PageIdentity";
 import TeamDialog from "../components/Team/TeamDialog";
-import { TEAM_FORMS } from "../data/teamForms";
+import DynamicFormFields,{readDynamicFields,type DynamicField} from "../components/Team/DynamicFormFields";
 import { teamRequest } from "../lib/team";
 import { useSession } from "../auth/useSession";
 
-interface Field {
-  id: string;
-  label: string;
-  type: "short_text" | "long_text" | "select" | "url";
-  required: boolean;
-  options?: string[];
-}
 interface FormDef {
   id: string;
   slug: string;
   title: string;
   description: string;
-  fields: Field[];
+  fields: DynamicField[];
 }
 interface Submission {
   id: string;
@@ -40,7 +33,7 @@ interface Data {
   submissions: Submission[];
 }
 
-function FormDialog({
+export function FormDialog({
   form,
   readOnly = false,
   onClose,
@@ -58,10 +51,11 @@ function FormDialog({
     event.preventDefault();
     if (readOnly) return;
     const data = new FormData(event.currentTarget);
-    const answers = Object.fromEntries(form.fields.map((f) => [f.id, String(data.get(f.id) || "")]));
+
     setBusy(true);
     setError("");
     try {
+      const answers=await readDynamicFields(form.fields,data);
       const result = await teamRequest<{ routeTitle: string }>(
         {
           method: "POST",
@@ -89,57 +83,7 @@ function FormDialog({
           <p className="platform-muted">يُعرف اسمك وجامعتك تلقائيًا من حسابك.</p>
         )}
 
-        {form.fields.map((f) => {
-          const isShortChoice = f.type === "select" && f.options && f.options.length >= 2 && f.options.length <= 4;
-          if (isShortChoice) {
-            return (
-              <fieldset key={f.id} className="team-field">
-                <legend className="text-[#350E15] font-medium text-[13px] mb-1">
-                  {f.label} {!f.required && <small className="text-[#765c5e] font-normal">اختياري</small>}
-                </legend>
-                <div className="platform-radio-stack">
-                  {f.options!.map((o) => (
-                    <label key={o} className="platform-radio-option">
-                      <input type="radio" name={f.id} value={o} required={f.required} disabled={readOnly} />
-                      <span>{o}</span>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            );
-          }
-          return (
-            <label key={f.id} className="team-field">
-              <span>
-                {f.label} {!f.required && <small>اختياري</small>}
-              </span>
-              {f.type === "long_text" ? (
-                <textarea name={f.id} required={f.required} maxLength={3000} disabled={readOnly} />
-              ) : f.type === "select" ? (
-                <select name={f.id} required={f.required} defaultValue="" disabled={readOnly}>
-                  <option value="" disabled>
-                    اختر
-                  </option>
-                  {f.options?.map((o) => (
-                    <option key={o}>{o}</option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  name={f.id}
-                  type={f.type === "url" ? "url" : "text"}
-                  dir={f.type === "url" ? "ltr" : undefined}
-                  autoCorrect={f.type === "url" ? "off" : undefined}
-                  autoCapitalize={f.type === "url" ? "none" : undefined}
-                  spellCheck={f.type === "url" ? false : undefined}
-                  required={f.required}
-                  maxLength={300}
-                  disabled={readOnly}
-                />
-              )}
-            </label>
-          );
-        })}
+        <DynamicFormFields fields={form.fields} disabled={readOnly}/>
 
         {error && (
           <p className="team-error" role="alert">
@@ -186,16 +130,15 @@ export default function TeamForms() {
     try { await teamRequest({method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({id})},"/api/forms"); setData(d=>d ? {...d,submissions:d.submissions.filter(s=>s.id!==id)} : d); }
     catch(reason) { setError(reason instanceof Error ? reason.message : "تعذر حذف الطلب."); }
   }
-  const externalComplaints = TEAM_FORMS.find((f) => f.id === "feedback");
   const isOwner = user?.kind === "owner";
 
   return (
     <>
       <Helmet>
-        <title>النماذج والاقتراحات | صحوة</title>
+        <title>النماذج | صحوة</title>
       </Helmet>
       <PageHeading
-        title="النماذج والاقتراحات"
+        title="النماذج"
         description="شارك أفكارك ومبادراتك واقتراحاتك — تصل تلقائيًا إلى الجهة المختصة."
       />
 
@@ -251,36 +194,12 @@ export default function TeamForms() {
                   <h2 className="font-heading">{form.title}</h2>
                   <p>{form.description}</p>
                   <span className="team-card-action">
-                    {isOwner ? "معاينة النموذج" : "تقديم"}
+                    فتح النموذج
                     <ArrowUpLeft size={16} aria-hidden="true" />
                   </span>
                 </button>
               ))}
 
-              {data.pending.map((form) => (
-                <div key={form.id} className="platform-card platform-tool-card">
-                  <h2 className="font-heading flex items-center gap-2">
-                    {form.confidential && <Lock size={17} aria-hidden="true" />}
-                    {form.title}
-                  </h2>
-                  <p>
-                    {form.confidential
-                      ? "المسار السري الداخلي قيد التجهيز. يمكنك إرسال شكوى أو اقتراح عبر النموذج المعتمد حاليًا."
-                      : "هذا النموذج غير مفعل حاليًا."}
-                  </p>
-                  {form.confidential && externalComplaints && (
-                    <a
-                      className="team-card-action"
-                      href={externalComplaints.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      فتح نموذج الشكاوى والاقتراحات
-                      <ArrowUpLeft size={16} aria-hidden="true" />
-                    </a>
-                  )}
-                </div>
-              ))}
             </div>
 
             {!isOwner && (

@@ -2,9 +2,11 @@ import { TeamError, UUID } from "./team-data.js";
 import { json, readInput, errorResponse } from "./http.js";
 import { requireActor, forbidden } from "./platform/session.js";
 import { can, canAny, isGlobalAdmin } from "./platform/access.js";
-import { roleById, roleTitle } from "../shared/platform-roles.js";
+import { validateAttachment } from "./platform/attachments.js";
+import { retired,formVisibleTo,mayReview,validateAudience,validateTargets,routeTargets } from "./platform/form-policy.js";
+import { PLATFORM_ROLES,roleById, roleTitle } from "../shared/platform-roles.js";
 
-const FIELD_TYPES = ["short_text", "long_text", "select", "url"];
+const FIELD_TYPES = ["short_text", "long_text", "select", "multi_select", "number", "date", "url", "file"];
 const STATUSES = { new: "جديد", reviewing: "قيد المراجعة", accepted: "مقبول", postponed: "مؤجل", rejected: "مرفوض", closed: "مغلق" };
 const ROUTE_ROLES = [
   "internal-activities-lead",
@@ -49,11 +51,15 @@ export function validateAnswers(form, input) {
   const answers = {};
   for (const field of form.fields) {
     const raw = input?.[field.id];
+    if(field.type==="file"){const value=validateAttachment(raw,field.label);if(field.required&&!value)throw new TeamError("أكمل حقل "+field.label);answers[field.id]=value;continue;}
+    if(field.type==="multi_select"){const values=Array.isArray(raw)?[...new Set(raw)]:[];if(values.some(v=>!(field.options||[]).includes(v))||field.required&&!values.length)throw new TeamError("اختر قيمة صحيحة في "+field.label);answers[field.id]=values;continue;}
     const value = typeof raw === "string" ? raw.trim() : "";
     const max = field.type === "long_text" ? 3000 : 300;
     if (value.length > max || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value)) throw new TeamError(`راجع حقل ${field.label}.`);
     if (field.required && !value) throw new TeamError(`أكمل حقل ${field.label}.`);
     if (value && field.type === "select" && !(field.options || []).includes(value)) throw new TeamError(`اختر قيمة صحيحة في ${field.label}.`);
+    if(value && field.type==="number" && (!/^-?\d+(\.\d+)?$/.test(value)||!Number.isFinite(Number(value))))throw new TeamError("أدخل رقمًا صحيحًا في "+field.label);
+    if(value && field.type==="date" && (!/^\d{4}-\d{2}-\d{2}$/.test(value)||!Number.isFinite(Date.parse(value))||new Date(value).toISOString().slice(0,10)!==value))throw new TeamError("أدخل تاريخًا صحيحًا في "+field.label);
     if (value && field.type === "url") {
       let ok = false;
       try { ok = ["https:", "http:"].includes(new URL(value).protocol); } catch { ok = false; }
@@ -62,18 +68,6 @@ export function validateAnswers(form, input) {
     answers[field.id] = value;
   }
   return answers;
-}
-
-function formVisibleTo(form, actor) {
-  const sectors = form.audience?.sectors;
-  return !Array.isArray(sectors) || !actor.sector || sectors.includes(actor.sector);
-}
-
-// Reviewers: holders of the routed role in the routed scope. Confidential
-// forms are only ever visible to the routed role, never to platform admins.
-function mayReview(actor, submission) {
-  if (submission.form?.confidential || !ROUTE_ROLES.includes(submission.routeRole)) return false;
-  return can(actor, "forms.review", { university: submission.routeUniversity || "*central*", sector: submission.routeSector, team: roleById(submission.routeRole)?.team || null });
 }
 
 function validateDefinition(input) {
@@ -89,21 +83,25 @@ function validateDefinition(input) {
     let id = typeof field.id === "string" && /^[a-z][a-z0-9_]{0,30}$/.test(field.id) ? field.id : `f${index + 1}`;
     while (ids.has(id)) id = `${id}_`;
     ids.add(id);
-    const options = field.type === "select" ? (Array.isArray(field.options) ? field.options : []).map((o) => String(o).trim().slice(0, 80)).filter(Boolean).slice(0, 20) : undefined;
-    if (field.type === "select" && !options.length) throw new TeamError(`أضف خيارات للحقل «${label}».`);
-    return { id, label, type: field.type, required: field.required === true, ...(options ? { options } : {}) };
+    const options = ["select","multi_select"].includes(field.type) ? (Array.isArray(field.options) ? field.options : []).map((o) => String(o).trim().slice(0, 80)).filter(Boolean).slice(0, 20) : undefined;
+    if (["select","multi_select"].includes(field.type) && !options.length) throw new TeamError(`أضف خيارات للحقل «${label}».`);
+    return { id, label, description:typeof field.description==="string"?field.description.trim().slice(0,300):"", type: field.type, required: field.required === true, ...(options ? { options } : {}) };
   });
-  const sectors = Array.isArray(input.audience?.sectors) ? input.audience.sectors.filter((s) => s === "youth" || s === "women") : ["youth", "women"];
-  if (!sectors.length) throw new TeamError("حدد فئة واحدة على الأقل تستطيع استخدام النموذج.");
-  return { title, description, fields, audience: { sectors }, active: input.active === true, sortOrder: Number.isSafeInteger(input.sortOrder) ? input.sortOrder : 100 };
+  return { title, description, fields, audience:validateAudience(input.audience), active:input.active===true, sortOrder:Number.isSafeInteger(input.sortOrder)?input.sortOrder:100 };
 }
 
 function validateRouting(input, fields) {
-  if (input?.by === "fixed" && ROUTE_ROLES.includes(input.role)) return { by: "fixed", role: input.role };
+  if(input?.by==="recipients")return {by:"recipients",targets:validateTargets(input.targets),version:2};
+  if(input?.by==="conditional"){
+    const field=fields.find(f=>f.id===input.field&&f.type==="select"&&f.required);
+    if(!field||!input.cases)throw new TeamError("اختر حقل اختيار إجباري للتوجيه.");
+    return {by:"conditional",field:field.id,cases:Object.fromEntries(field.options.map(o=>[o,validateTargets(input.cases[o])])),version:2};
+  }
+  if (input?.by === "fixed" && ROUTE_ROLES.includes(input.role)) return { by: "fixed", role: input.role,version:2 };
   if (input?.by === "scope" && ROUTE_ROLES.includes(input.university) && ROUTE_ROLES.includes(input.central)) {
     const scopeField = fields.find((f) => f.id === "scope" && f.type === "select");
     if (!scopeField || !["جامعي", "مركزي"].every((o) => scopeField.options.includes(o))) throw new TeamError("التوجيه بحسب النطاق يحتاج حقل اختيار باسم scope وخياري «جامعي» و«مركزي».");
-    return { by: "scope", university: input.university, central: input.central };
+    return { by: "scope", university: input.university, central: input.central,version:2 };
   }
   throw new TeamError("اختر جهة استقبال من القائمة المعتمدة.");
 }
@@ -119,11 +117,11 @@ export function createFormsHandler(teamStore, platformStore) {
         const forms = await platformStore.forms();
         if (view === "manage") {
           if (!canAny(actor, "forms.manage")) throw forbidden();
-          return json({ forms, routeRoles: ROUTE_ROLES.map((id) => ({ id, title: roleTitle(id) })) });
+          return json({ forms:forms.filter(f=>!retired(f)), routeRoles: PLATFORM_ROLES.map(r=>({id:r.id,title:r.title,scope:r.scope,team:r.team,category:r.category,level:r.level})),people:(await platformStore.people(actor.isTest)).map(p=>({id:p.id,fullName:p.fullName,university:p.university})) });
         }
         if (view === "inbox") {
-          if (!canAny(actor, "forms.review")) throw forbidden();
-          const submissions = (await platformStore.submissionsForRoles(actor.isTest, ROUTE_ROLES, actor.permissions)).filter((s) => mayReview(actor, s) && (!actor.preview || (!s.form?.confidential && !forms.find(f=>f.id===s.formId)?.confidential)));
+          if (!actor.formInbox) throw forbidden();
+          const submissions=(await platformStore.routedSubmissions(actor)).filter(s=>mayReview(actor,s));
           return json({
             submissions: submissions.map((s) => ({ ...s, routeTitle: roleTitle(s.routeRole, s.routeSector), statusLabel: STATUSES[s.status] })),
             statuses: STATUSES,
@@ -131,8 +129,8 @@ export function createFormsHandler(teamStore, platformStore) {
           });
         }
         if (!canAny(actor, "forms.submit")) throw forbidden();
-        const visibleForms = forms.filter((f) => f.active && !f.confidential && formVisibleTo(f, actor)).map(({ routing: _r, ...f }) => f);
-        const pendingForms = forms.filter((f) => f.confidential || !f.active).map((f) => ({ id: f.id, title: f.title, description: f.description, confidential: f.confidential }));
+        const visibleForms = forms.filter(f=>formVisibleTo(f,actor)).map(({ routing: _r, ...f }) => f);
+        const pendingForms = [];
         if (actor.kind !== "account") return json({ forms: visibleForms, pending: pendingForms, submissions: [], statuses: STATUSES });
         const mine = (await platformStore.submissionsBy(actor.volunteerId)).filter(s=>!actor.preview || (!s.form?.confidential && !forms.find(f=>f.id===s.formId)?.confidential));
         return json({
@@ -142,12 +140,12 @@ export function createFormsHandler(teamStore, platformStore) {
           statuses: STATUSES,
         });
       }
-      const input = await readInput(request, 32 * 1024);
+      const input = await readInput(request, 1800 * 1024);
       if (request.method === "DELETE") {
         if (input.target === "inbox") {
           if (typeof input.id !== "string" || !UUID.test(input.id)) throw new TeamError("اختر طلبًا صحيحًا.");
           const submission = await platformStore.submission(input.id);
-          if (!submission || submission.isTest !== actor.isTest || !mayReview(actor, submission)) throw forbidden();
+          if (!submission || submission.isTest !== actor.isTest || !mayReview(actor, submission) || retired(await platformStore.form(submission.formId)) || submission.archivedFromInboxAt || submission.directRelation) throw forbidden();
           await platformStore.archiveSubmissionFromInbox(submission.id, Number(input.revision));
           await platformStore.audit({ actor: actor.fullName, actorVolunteer: actor.volunteerId, action: "submission.delete", details: { title: submission.form?.title || "" }, isTest: actor.isTest });
           return json({ deleted: true });
@@ -156,7 +154,7 @@ export function createFormsHandler(teamStore, platformStore) {
           if (!can(actor, "forms.manage")) throw forbidden();
           if (typeof input.id !== "string" || !UUID.test(input.id)) throw new TeamError("اختر نموذجًا صحيحًا.");
           const existing = await platformStore.form(input.id);
-          if (!existing) throw new TeamError("النموذج غير موجود.", 404);
+          if (!existing || retired(existing)) throw new TeamError("النموذج غير موجود.", 404);
           if (existing.confidential || existing.slug === "relations-bank")
             throw new TeamError("لا يمكن حذف هذا النموذج الأساسي للنظام؛ يمكنك تعطيله بدلًا من حذفه.", 409, "SYSTEM_FORM_PROTECTED");
           await platformStore.archiveForm(existing.id, Number(input.revision), actor.fullName);
@@ -174,26 +172,30 @@ export function createFormsHandler(teamStore, platformStore) {
         if (typeof input.formId !== "string" || !UUID.test(input.formId)) throw new TeamError("اختر نموذجًا.");
         const form = await platformStore.form(input.formId);
         // Disabled forms and the confidential complaints path are refused on the server.
-        if (!form || !form.active) throw new TeamError("هذا النموذج غير مفعل حاليًا.", 409, "FORM_INACTIVE");
+        if (!form || !form.active || retired(form)) throw new TeamError("هذا النموذج غير مفعل حاليًا.", 409, "FORM_INACTIVE");
         if (form.confidential) throw new TeamError("مسار الشكاوى السري غير مفعل بعد. استخدم المسار المعتمد الحالي.", 409, "FORM_INACTIVE");
         if (!formVisibleTo(form, actor)) throw forbidden();
         const answers = validateAnswers(form, input.answers);
-        const route = routeFor(form, actor, answers);
+        const dynamic=["recipients","conditional"].includes(form.routing?.by);
+        const legacy=dynamic?null:routeFor(form,actor,answers);
+        const targets=await routeTargets(form,actor,answers,platformStore,legacy);
+        const route=legacy||{roleId:targets[0].roleId||"person",university:targets[0].university,sector:targets[0].sector};
         const id = await platformStore.createSubmission({
           formId: form.id,
-          form: { id: form.id, title: form.title, fields: form.fields, revision: form.revision, confidential: form.confidential },
+          form: { id: form.id, title: form.title, fields: form.fields, revision: form.revision, confidential: form.confidential, submitter:{name:actor.fullName,university:actor.university,sector:actor.sector,roles:actor.assignments.map(a=>a.roleId)} },
           submitterId: actor.volunteerId,
           answers,
+          routeTargets:targets,
           routeRole: route.roleId,
           routeUniversity: route.university,
           routeSector: route.sector,
           isTest: actor.isTest,
         });
-        return json({ id, routeTitle: roleTitle(route.roleId, route.sector) }, 201);
+        return json({ id, routeTitle: targets.map(t=>t.personId?"الجهة المحددة":roleTitle(t.roleId,t.sector)).join("، ") }, 201);
       }
       if (request.method === "PUT" && input.action === "respond") {
         const submission = await platformStore.submission(String(input.id || ""));
-        if (!submission || submission.isTest !== actor.isTest || !mayReview(actor, submission)) throw forbidden();
+        if (!submission || submission.isTest !== actor.isTest || !mayReview(actor, submission) || retired(await platformStore.form(submission.formId)) || submission.archivedFromInboxAt || submission.directRelation) throw forbidden();
         if (!Object.hasOwn(STATUSES, input.status)) throw new TeamError("اختر حالة صحيحة.");
         const response = typeof input.response === "string" ? input.response.trim().slice(0, 1000) : "";
         let audit = null;

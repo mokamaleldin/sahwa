@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Loader2, Trash2 } from "lucide-react";
+import { AttachmentLink } from "../../components/Team/DynamicFormFields";
 import PageHeading from "../../components/shared/PageIdentity";
 import { teamRequest } from "../../lib/team";
 
@@ -12,7 +13,7 @@ interface Field {
 interface Submission {
   id: string;
   form: { title: string; fields: Field[] };
-  answers: Record<string, string>;
+  answers: Record<string, unknown>;
   status: string;
   statusLabel: string;
   response: string;
@@ -98,7 +99,7 @@ function Item({
           s.answers[f.id] ? (
             <div key={f.id} className="mb-2">
               <dt className="platform-muted">{f.label}</dt>
-              <dd className="whitespace-pre-line text-sm">{s.answers[f.id]}</dd>
+              <dd className="whitespace-pre-line text-sm">{Array.isArray(s.answers[f.id])?(s.answers[f.id] as string[]).join("، "):typeof s.answers[f.id]==="object"?<AttachmentLink value={s.answers[f.id]}/>:String(s.answers[f.id])}</dd>
             </div>
           ) : null,
         )}
