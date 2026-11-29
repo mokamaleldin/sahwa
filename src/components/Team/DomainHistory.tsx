@@ -15,11 +15,11 @@ function display(v:unknown):string {
   if(typeof v==="object")return JSON.stringify(v,null,2);
   return String(v);
 }
-export default function DomainHistory({domain}:{domain:"relations"|"events"}){
+export default function DomainHistory({domain,showHeading=true}:{domain:"relations"|"events";showHeading?:boolean}){
   const [rows,setRows]=useState<Entry[]|null>(null);
   const [error,setError]=useState("");
   useEffect(()=>{const controller=new AbortController();teamRequest<{history:Entry[]}>({signal:controller.signal},"/api/"+domain+"?view=history").then(d=>setRows(d.history)).catch(e=>{if(!controller.signal.aborted)setError(e.message||"تعذر تحميل السجل.");});return()=>controller.abort();},[domain]);
-  return <section className="platform-card mb-5"><h2 className="font-heading text-xl">سجل التغييرات</h2><p className="platform-muted mb-3">آخر 200 عملية ضمن نطاق صلاحياتك.</p>
+  return <section className="platform-card mb-5">{showHeading&&<h2 className="font-heading text-xl">سجل التغييرات</h2>}<p className="platform-muted mb-3">آخر 200 عملية ضمن نطاق صلاحياتك.</p>
     {error&&<p role="alert" className="team-error">{error}</p>}
     {!rows&&!error&&<p>جارٍ التحميل…</p>}
     {rows?.length===0&&<p>لا توجد تغييرات مسجلة.</p>}

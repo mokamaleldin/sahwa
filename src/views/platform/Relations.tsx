@@ -14,7 +14,6 @@ import {
   Trash2,
   UserRound,
 } from "lucide-react";
-import DomainHistory from "../../components/Team/DomainHistory";
 import PageHeading from "../../components/shared/PageIdentity";
 import TeamDialog from "../../components/Team/TeamDialog";
 import { teamRequest } from "../../lib/team";
@@ -41,7 +40,6 @@ interface Row {
 interface Data {
   records: Row[];
   scopes: string[];
-  canHistory?: boolean;
   members: { id: string; name: string; university: string | null }[];
 }
 
@@ -346,7 +344,6 @@ export default function Relations({ openNew }: { openNew: boolean }) {
   const [query, setQuery] = useState("");
   const [scopeFilter, setScopeFilter] = useState("all");
   const [kindFilter,setKindFilter]=useState("");
-  const [history,setHistory]=useState(false);
   const [accessRow,setAccessRow]=useState<Row|null>(null);
   const [selected, setSelected] = useState<Row | null>(null);
   const [editing, setEditing] = useState<Row | null | undefined>(openNew ? null : undefined);
@@ -390,8 +387,6 @@ export default function Relations({ openNew }: { openNew: boolean }) {
         title="سجل العلاقات"
         description="الجهات والشخصيات الشريكة ومتابعة التواصل معها في نطاقك."
       />
-      {data?.canHistory && <div className="platform-tabs mb-4"><button type="button" aria-selected={!history} onClick={()=>setHistory(false)}>سجل العلاقات</button><button type="button" aria-selected={history} onClick={()=>setHistory(true)}>سجل التغييرات</button></div>}
-      {history && data?.canHistory ? <DomainHistory domain="relations"/> : <>
       <div className="team-directory-toolbar">
         <div className="flex items-center gap-3">
           <span className="team-icon team-icon-small">
@@ -589,7 +584,6 @@ export default function Relations({ openNew }: { openNew: boolean }) {
           )}
         </>
       )}
-      </>}
     </>
   );
 }
