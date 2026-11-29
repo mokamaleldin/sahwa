@@ -204,7 +204,7 @@ export default function TeamForms() {
 
             </div>
 
-            {!isOwner && (
+            {(!isOwner||Boolean(data.finance?.count)) && (
               <>
                 <h2 className="platform-section-title font-heading">طلباتي</h2>
                 {Boolean(data.finance?.count)&&<Link href="/team/forms/finance" className="team-button team-button-secondary mb-3">طلباتي المالية ({data.finance?.count})</Link>}

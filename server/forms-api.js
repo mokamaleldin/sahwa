@@ -133,7 +133,7 @@ export function createFormsHandler(teamStore, platformStore, financeStore = null
         if (!canAny(actor, "forms.submit")) throw forbidden();
         const financeDef=forms.find(f=>f.slug===FINANCE_FORM_SLUG);
         let finance=null;
-        if(financeStore&&actor.kind==="account"){
+        if(financeStore&&["account","owner"].includes(actor.kind)){
           const {state}=await financeStore.load(actor.isTest);
           const units=financeUnits(await platformStore.people(actor.isTest),state.projects);
           const own=state.requests.filter(r=>r.requester.accountId===(actor.accountId||actor.id));
@@ -142,7 +142,7 @@ export function createFormsHandler(teamStore, platformStore, financeStore = null
         }
         const visibleForms = forms.filter(f=>f.slug!==FINANCE_FORM_SLUG&&formVisibleTo(f,actor)).map(({ routing: _r, ...f }) => f);
         const pendingForms = [];
-        if (actor.kind !== "account") return json({ forms: visibleForms, pending: pendingForms, submissions: [], statuses: STATUSES });
+        if (actor.kind !== "account") return json({ forms: visibleForms, pending: pendingForms, finance, submissions: [], statuses: STATUSES });
         const mine = (await platformStore.submissionsBy(actor.volunteerId)).filter(s=>!s.form?.confidential&&!forms.find(f=>f.id===s.formId)?.confidential);
         return json({
           forms: visibleForms,
