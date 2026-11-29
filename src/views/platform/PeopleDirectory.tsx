@@ -7,7 +7,7 @@ import PageHeading from "../../components/shared/PageIdentity";
 import { normalizeSearch } from "../../../shared/team-options.js";
 
 interface Card {
-  id: string; name: string; university: string; major: string; bio: string; skills: string; work: string;
+  id: string; name: string; university: string; sector: string | null; major: string; bio: string; skills: string; work: string;
   roles: { title: string; university?: string | null; scope: string; team: string }[]; profileUrl: string;
 }
 interface Group { id: string; title: string; teamTitle: string; scope: string; people: Card[]; managerIds: string[]; canManage: boolean }
@@ -43,13 +43,18 @@ function PersonCard({ c, manager = false }: { c: Card; manager?: boolean }) {
             </article>);
 }
 
-export default function PeopleDirectory({ data, policy, global = false }: { data: Data; policy: string; global?: boolean }) {
+export default function PeopleDirectory({ data }: { data: Data }) {
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("all");
   const [query, setQuery] = useState("");
+  const [sector,setSector] = useState("");
+  const [university,setUniversity] = useState("");
+  const [team,setTeam] = useState("");
+  const universities = useMemo(() => [...new Set(data.all.map(c=>c.university).filter(Boolean))].sort(), [data.all]);
+  const teams = useMemo(() => [...new Set(data.all.flatMap(c=>c.roles.map(r=>r.team)).filter(Boolean))].sort(),[data.all]);
   const list = useMemo(() => {
     const q = normalizeSearch(query);
-    return data[tab].filter((c) => !q || normalizeSearch([c.name, c.university, c.major, c.skills, ...c.roles.map((r) => `${r.title} ${r.university || ""} ${r.team}`)].join(" ")).includes(q));
-  }, [data, tab, query]);
+    return data[tab].filter(c => (!sector || c.sector === sector) && (!university || c.university === university) && (!team || (team === "__unassigned" ? !c.roles.length : c.roles.some(r=>r.team === team))) && (!q || normalizeSearch([c.name, c.university, c.major, c.skills, ...c.roles.map((r) => `${r.title} ${r.university || ""} ${r.team}`)].join(" ")).includes(q)));
+  }, [data, tab, query, sector, university, team]);
   return (
     <>
       <PageHeading title="فريق صحوة" description="تعرّف على أهل صحوة في جامعتك وفرقك وعبر الجامعات." />
@@ -67,12 +72,16 @@ export default function PeopleDirectory({ data, policy, global = false }: { data
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="ابحث بالاسم أو الجامعة أو الفريق أو المهارة…" maxLength={80} />
         </label>
       </div>
+      <div className="team-filter-panel team-simple-filters mb-4">
+        <label className="team-field"><span>القطاع</span><select value={sector} onChange={e=>setSector(e.target.value)}><option value="">كل القطاعات</option><option value="youth">الشباب</option><option value="women">الطالبات</option></select></label>
+        <label className="team-field"><span>الجامعة</span><select value={university} onChange={e=>setUniversity(e.target.value)}><option value="">كل الجامعات</option>{universities.map(u=><option key={u}>{u}</option>)}</select></label>
+        <label className="team-field"><span>الفريق أو اللجنة</span><select value={team} onChange={e=>setTeam(e.target.value)}><option value="">كل الفرق</option>{teams.map(t=><option key={t}>{t}</option>)}<option value="__unassigned">دون تكليف</option></select></label>
+      </div>
       <p className="platform-muted mb-4">
         يعرض الدليل الاسم والجامعة والأدوار، وما اختار كل شخص مشاركته من ملفه فقط. لا تظهر أرقام الهواتف أو البيانات الإدارية.
-        {global && " يعرض تبويب أهل صحوة جميع المتطوعين غير المؤرشفين، بمن فيهم المتوقفون وغير النشطين."}
-        {!global && policy === "leads" && " يظهر من القطاع الآخر شاغلو المناصب الرسمية اللازمة للتنسيق فقط."}
-        {!global && policy === "none" && " لا يظهر القطاع الآخر إلا لزملاء الفرق المشتركة."}
+        {" أهل صحوة متاح للجميع، ويمكنك استخدام التصنيفات لتسهيل الوصول."}
       </p>
+      <p className="team-results-count" role="status">{list.length.toLocaleString("ar-EG")} نتيجة</p>
       {tab === "team" && data.groups.length ? data.groups.map((g) => {
         const members = g.people.filter((p) => list.some((c) => c.id === p.id));
         return <section key={g.id} className="mb-5"><div className="platform-row">

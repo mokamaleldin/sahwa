@@ -166,64 +166,10 @@ function Audit() {
 }
 
 function Settings() {
-  const [value, setValue] = useState<string | null>(null);
-  const [notice, setNotice] = useState("");
-  const [error, setError] = useState("");
-  useEffect(() => {
-    get<{ settings: Record<string, string> }>("settings")
-      .then((d) => setValue(d.settings["directory.crossSector"]))
-      .catch((r) => setError(r instanceof Error ? r.message : "تعذر التحميل."));
-  }, []);
-  async function save(next: string) {
-    setError("");
-    setNotice("");
-    try {
-      await post({ action: "settings", key: "directory.crossSector", value: next });
-      setValue(next);
-      setNotice("تم الحفظ.");
-    } catch (r) {
-      setError(r instanceof Error ? r.message : "تعذر الحفظ.");
-    }
-  }
-  if (value === null) {
-    return error ? (
-      <p className="team-error" role="alert">
-        {error}
-      </p>
-    ) : (
-      <p className="team-loading">
-        <Loader2 className="animate-spin" aria-hidden="true" />
-      </p>
-    );
-  }
-  return (
-    <section className="platform-card platform-form" style={{ maxWidth: 640 }}>
-      <h2 className="font-heading">الاطلاع بين الشباب والطالبات في دليل «فريق صحوة»</h2>
-      <p className="platform-muted">
-        زملاء الفرق المشتركة (الإعلام والعلاقات) يرون بعضهم في كل الحالات.
-      </p>
-      {[
-        ["none", "لا يظهر القطاع الآخر"],
-        ["leads", "يظهر من القطاع الآخر شاغلو المناصب الرسمية فقط (الاسم والدور) — الافتراضي"],
-        ["all", "يظهر الجميع للجميع"],
-      ].map(([k, l]) => (
-        <label key={k} className="platform-check">
-          <input type="radio" name="crossSector" checked={value === k} onChange={() => void save(k)} />
-          {l}
-        </label>
-      ))}
-      {notice && (
-        <p className="team-success" role="status">
-          {notice}
-        </p>
-      )}
-      {error && (
-        <p className="team-error" role="alert">
-          {error}
-        </p>
-      )}
-    </section>
-  );
+  return <section className="platform-card" style={{maxWidth:640}}>
+    <h2 className="font-heading">دليل فريق صحوة</h2>
+    <p className="platform-muted">يظهر جميع المتطوعين غير المؤرشفين للشباب والطالبات، مع احترام خصوصية الملف الشخصي. لا يغير ذلك صلاحيات إدارة المتطوعين والحسابات.</p>
+  </section>;
 }
 
 const TABS = [

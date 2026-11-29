@@ -139,7 +139,8 @@ export function dashboardData(actor, realm, { eventsThisYear = null } = {}) {
   };
 }
 
-// Directory visibility. Same sector is visible; the other sector only shows
+// Legacy recruitment visibility. The shared people directory no longer uses this setting.
+// Same sector is visible; the other sector only shows
 // official lead role holders by default (setting "leads"), or nobody ("none").
 // Shared teams (media, relations) show their members to each other.
 export function visibleToViewer(viewer, viewerAssignments, person, personAssignments, policy) {
@@ -172,21 +173,15 @@ export function directoryCard(realm, person, { leadsOnly = false } = {}) {
   };
 }
 
-export function directoryData(actor, realm, policy = "leads") {
+export function directoryData(actor, realm) {
   if (actor.kind === "owner") return { all: realm.people.map((p) => directoryCard(realm, p)), university: [], team: [], groups: [] };
   const viewer = realm.byId.get(actor.volunteerId);
   const viewerAssignments = realm.assignmentsByPerson.get(actor.volunteerId) || [];
-  const viewerTeams = new Set(viewerAssignments.flatMap(teamKeys));
-  const global = isGlobalAdmin(actor);
-  const visible = realm.people
-    .filter((p) => global || p.status !== "غير نشط" || p.id === viewer.id)
-    .filter((p) => can(actor, "directory.view", volunteerTargets(p, realm.assignmentsByPerson.get(p.id))))
-    .filter((p) => global || visibleToViewer(viewer, viewerAssignments, p, realm.assignmentsByPerson.get(p.id) || [], policy));
-  const card = (p) => {
-    const sameTeam = (realm.assignmentsByPerson.get(p.id) || []).some((a) => teamKeys(a).some((k) => viewerTeams.has(k)));
-    const leadsOnly = p.sector && viewer.sector && p.sector !== viewer.sector && !sameTeam && policy !== "all";
-    return directoryCard(realm, p, { leadsOnly });
-  };
+  // All non-archived people in this realm are visible to all authorized
+  // directory readers, irrespective of sector, role or activity status.
+  // Keep explicit directory permission denies and the safe profile projection.
+  const visible = realm.people.filter(p => can(actor, "directory.view", volunteerTargets(p, realm.assignmentsByPerson.get(p.id))));
+  const card = p => directoryCard(realm, p);
   const groups = viewerAssignments.map((assignment) => {
     const role = roleById(assignment.roleId);
     const key = teamKeys(assignment)[0];

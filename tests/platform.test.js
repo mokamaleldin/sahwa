@@ -328,10 +328,10 @@ test("profiles: unique handles, private by default, public projection only, unpu
   assert.equal((await save(cookieOf(login), { handle: "minor1", isPublic: true })).status, 400);
 });
 
-test("directory keeps sectors apart by default and shows only allowed fields", async () => {
+test("directory shows all non-archived volunteers to both sectors and only allowed fields", async () => {
   const viewer = await member("شاب", { roles: [{ roleId: "university-volunteer", university: "استنيا", sector: "youth" }] });
   await member("شاب آخر", { university: "بيلجي", account: false });
-  await member("طالبة", { gender: "بنت", account: false });
+  const student = await member("طالبة", { gender: "بنت" });
   await member("مسؤولة", { gender: "بنت", roles: [{ roleId: "university-women-lead", university: "استنيا", sector: "women" }], account: false });
   await member("جنة", { gender: "بنت", university: "استنيا", roles: [{ roleId: "university-relations-lead", university: "استنيا", sector: null }], account: false });
   await member("زميلة إعلام", { gender: "بنت", roles: [{ roleId: "media-member" }], account: false });
@@ -341,15 +341,20 @@ test("directory keeps sectors apart by default and shows only allowed fields", a
   const allCards = directoryData(actor, realm, "leads").all;
   const names = allCards.map((c) => c.name);
   assert.ok(names.includes("شاب آخر"), "across universities");
-  assert.ok(!names.includes("طالبة"));
+  assert.ok(names.includes("طالبة"));
   assert.ok(names.includes("مسؤولة"), "official leads stay reachable");
-  assert.ok(!names.includes("غير نشط"));
-  assert.ok(!directoryData(actor, realm, "none").all.some((c) => c.name === "مسؤولة"));
+  assert.ok(names.includes("غير نشط"));
+  assert.equal(allCards.length, realm.people.length);
+  assert.deepEqual(directoryData(actor, realm, "none").all, allCards);
+  const studentActor = await currentActor(req("auth", "GET", undefined, student.cookie), {teamStore:store,platformStore:platform});
+  assert.deepEqual(directoryData(studentActor, realm).all, allCards);
+  assert.equal((await handlers().team(req("team","GET",undefined,student.cookie))).status,403);
   const janna = allCards.find((c) => c.name === "جنة");
   assert.equal(janna.roles[0].title, "مسؤولة العلاقات الجامعية");
   assert.equal(janna.roles[0].university, "استنيا");
   const card = allCards.find((c) => c.name === "شاب آخر");
   assert.ok(!("phone" in card) && !("birthDate" in card) && !("status" in card));
+  assert.ok(allCards.every(c=>!("phone" in c)&&!("birthDate" in c)&&!("status" in c)&&!("accountId" in c)));
 });
 
 test("global Sahwa lead directory matches the non-archived register without exposing administrative fields", async () => {
