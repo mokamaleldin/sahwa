@@ -6,7 +6,7 @@ import {JSDOM} from 'jsdom';
 import {compileUI} from './helpers/compile-ui.js';
 import {person} from './helpers/database.js';
 import {ageFromBirthDate} from '../shared/team-options.js';
-const at=compileUI('tmp/forms-tests',['shared/team-options.js','shared/platform-roles.js','shared/volunteer-roles.js','src/components/Team/TeamComboField.tsx','src/components/Team/OrganizationalRoleOptions.tsx','src/components/Team/VolunteerRoleField.tsx','src/lib/team.ts','src/components/shared/PageIdentity.tsx','src/components/Team/TeamDialog.tsx','src/components/Team/PersonForm.tsx','src/components/Team/CreateAccountForm.tsx','src/components/Team/PersonAccess.tsx','src/components/Team/PersonDetails.tsx','src/components/Team/VolunteerCard.tsx','src/components/Team/EventForm.tsx','src/views/TeamVolunteers.tsx']);
+const at=compileUI('tmp/forms-tests',['shared/team-options.js','shared/volunteer-filters.js','shared/platform-roles.js','shared/volunteer-roles.js','src/components/Team/TeamComboField.tsx','src/components/Team/OrganizationalRoleOptions.tsx','src/components/Team/VolunteerRoleField.tsx','src/lib/team.ts','src/components/shared/PageIdentity.tsx','src/components/Team/TeamDialog.tsx','src/components/Team/PersonForm.tsx','src/components/Team/CreateAccountForm.tsx','src/components/Team/PersonAccess.tsx','src/components/Team/PersonDetails.tsx','src/components/Team/VolunteerCard.tsx','src/components/Team/EventForm.tsx','src/views/TeamVolunteers.tsx']);
 const{default:PersonForm}=await at('src/components/Team/PersonForm.js');
 const{default:EventForm}=await at('src/components/Team/EventForm.js');
 const{default:VolunteerCard}=await at('src/components/Team/VolunteerCard.js');
@@ -276,4 +276,13 @@ test('dialog backdrop fallback ignores clicks on overflowing child pickers and o
     globalThis.document = previous.document;
     globalThis.IS_REACT_ACT_ENVIRONMENT = previous.act;
   }
+});
+
+test('global volunteer filters have one compact unit row and a persistent university selector',async()=>{
+ const source=await import('node:fs/promises').then(fs=>fs.readFile(new URL('../src/views/TeamVolunteers.tsx',import.meta.url),'utf8'));
+ assert.ok(source.includes('className="volunteer-unit-row"'));
+ assert.ok(!source.includes('volunteer-overview-row'));
+ assert.ok(!source.includes('showUniversity'));
+ assert.ok(source.includes('teamGroup:group}'));
+ assert.ok(source.includes('مسح الفلاتر'));
 });

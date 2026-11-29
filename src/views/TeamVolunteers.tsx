@@ -259,9 +259,8 @@ export default function TeamVolunteers({ assignment = "" }: { assignment?: strin
     [people],
   );
 
-  const results = useMemo(() => {
+  const filteredPeople = useMemo(() => {
     const scoped = people.filter((p) => {
-      if (!matchesVolunteerGroup(p, filters.teamGroup)) return false;
       if (filters.status) {
         const active = p.status === "نشط";
         if (filters.status === "نشط" ? !active : active) return false;
@@ -275,9 +274,13 @@ export default function TeamVolunteers({ assignment = "" }: { assignment?: strin
     return filterVolunteers(scoped, { ...filters, status: "" });
   }, [people, filters]);
 
-  const groupCounts = useMemo(() => VOLUNTEER_GROUPS.map((g) => ({...g, count:people.filter(p=>matchesVolunteerGroup(p,g.id)).length})), [people]);
-  const showUniversity = !meta?.globalAdmin || ["all","universities"].includes(filters.teamGroup);
-  const selectGroup = (group:string) => { setFilters(prev=>({...prev,teamGroup:group,university:"",roleState:""}));setPage(1); };
+  const results = useMemo(() => filteredPeople.filter(p=>matchesVolunteerGroup(p,filters.teamGroup)), [filteredPeople,filters.teamGroup]);
+  const groupCounts = useMemo(() => VOLUNTEER_GROUPS
+    .filter(g=>g.id!=="universities" && (g.id==="all" || ["central-activities","central-relations","media","administration"].includes(g.id) || people.some(p=>matchesVolunteerGroup(p,g.id))))
+    .map(g=>({...g,title:g.id==="all"?"الجميع":g.title,count:filteredPeople.filter(p=>matchesVolunteerGroup(p,g.id)).length})),[people,filteredPeople]);
+  const selectGroup = (group:string) => { setFilters(prev=>({...prev,teamGroup:group}));setPage(1); };
+  const hasFilters = Object.entries(filters).some(([key,value])=>key==="teamGroup"?value!=="all":Boolean(value));
+  function resetFilters() { setFilters({query:"",university:"",status:"",gender:"",studyYear:"",roleState:"",teamGroup:"all"});setPage(1); }
   const statuses = ["نشط", "غير نشط"];
   const universities = useMemo(
     () => [...new Set([...UNIVERSITIES, ...people.map((person) => person.university).filter(Boolean)])],
@@ -404,18 +407,8 @@ export default function TeamVolunteers({ assignment = "" }: { assignment?: strin
             </button>
           </p>
         )}
-        {meta?.globalAdmin && <section className="volunteer-overview mb-4" aria-label="تصنيف المتطوعين">
-          <div className="volunteer-overview-row">
-            {groupCounts.slice(0,2).map(g=><button type="button" key={g.id} aria-pressed={filters.teamGroup===g.id} onClick={()=>selectGroup(g.id)}><span>{g.title}</span><strong>{g.count.toLocaleString("ar-EG")}</strong></button>)}
-          </div>
-          <h2 className="font-heading volunteer-overview-heading">الفرق والوحدات المركزية</h2>
-          <div className="volunteer-overview-row">
-            {groupCounts.slice(2).filter(g=>g.count>0||["central-activities","central-relations","media","administration"].includes(g.id)).map(g=><button type="button" key={g.id} aria-pressed={filters.teamGroup===g.id} onClick={()=>selectGroup(g.id)}><span>{g.title}</span><strong>{g.count.toLocaleString("ar-EG")}</strong></button>)}
-          </div>
-          <p className="platform-muted mt-2">يمكن أن ينتمي المتطوع إلى جامعة وفريق مركزي في الوقت نفسه.</p>
-        </section>}
-        <div className="team-filter-panel team-simple-filters team-volunteer-filters">
-
+        <div className="team-filter-panel volunteer-filter-panel">
+          <div className="team-simple-filters team-volunteer-filters">
           <label className="team-search">
             <span className="sr-only">البحث في المتطوعين</span>
             <Search size={20} aria-hidden="true" />
@@ -427,7 +420,7 @@ export default function TeamVolunteers({ assignment = "" }: { assignment?: strin
               maxLength={120}
             />
           </label>
-          {showUniversity && <label className="team-field">
+          <label className="team-field">
             <span>الجامعة</span>
             <select
               value={filters.university}
@@ -438,7 +431,7 @@ export default function TeamVolunteers({ assignment = "" }: { assignment?: strin
                 <option key={university}>{university}</option>
               ))}
             </select>
-          </label>}
+          </label>
           <label className="team-field">
             <span>الحالة</span>
             <select
@@ -479,8 +472,22 @@ export default function TeamVolunteers({ assignment = "" }: { assignment?: strin
               ))}
             </select>
           </label>
+          {meta?.globalAdmin && (hasUnassigned || hasOversight) && <label className="team-field">
+            <span>التكليف</span><select value={filters.roleState} onChange={e=>update("roleState",e.target.value)}>
+              <option value="">كل التكليفات</option>
+              {hasUnassigned && <><option value="assigned">لديهم دور مسند</option><option value="unassigned">دون دور مسند</option></>}
+              {hasOversight && <><option value="direct">فريقي المباشر</option><option value="oversight">تبع الجامعات للعرض</option></>}
+            </select>
+          </label>}
+          </div>
+          {meta?.globalAdmin && <div className="volunteer-unit-filters">
+            <div className="volunteer-unit-heading"><span>الفرق والوحدات المركزية</span>{hasFilters && <button type="button" className="team-text-button" onClick={resetFilters}>مسح الفلاتر</button>}</div>
+            <div className="volunteer-unit-row" aria-label="تصنيف المتطوعين">
+              {groupCounts.map(g=><button type="button" key={g.id} aria-pressed={filters.teamGroup===g.id} onClick={()=>selectGroup(g.id)}><span>{g.title}</span><strong>{g.count.toLocaleString("ar-EG")}</strong></button>)}
+            </div>
+          </div>}
         </div>
-        {(hasUnassigned || hasOversight) && (
+        {!meta?.globalAdmin && (hasUnassigned || hasOversight) && (
           <div className="platform-tabs mt-4" role="tablist" aria-label="تصفية حسب التكليف">
             <button
               type="button"
