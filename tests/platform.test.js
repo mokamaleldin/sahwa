@@ -9,7 +9,7 @@ import { createEventsHandler } from "../server/events-api.js";
 import { createAdminHandler } from "../server/admin-api.js";
 import { createAccountHandler, createPostsHandler } from "../server/account-api.js";
 import { createRelationsHandler } from "../server/relations-api.js";
-import { createFormsHandler } from "../server/forms-api.js";
+import { createFormsHandler, routeFor } from "../server/forms-api.js";
 import { createPlatformStore } from "../server/platform/store.js";
 import { currentActor } from "../server/platform/session.js";
 import { loadRealm, dashboardData, directoryData } from "../server/platform/service.js";
@@ -290,8 +290,13 @@ test("forms route by the submitter's real record; inactive and complaint forms a
   assert.equal(leadInbox.submissions[0].answers.title, "رحلة");
   assert.ok(leadInbox.scopeLabel.includes("استنيا"));
   const uniLead = await member("مسؤول استنيا", { roles: [{ roleId: "university-youth-lead", university: "استنيا", sector: "youth" }] });
-  const uniInbox = await (await forms(new Request("https://sahwa.world/api/forms?view=inbox", { headers: { cookie: uniLead.cookie } }))).json();
-  assert.equal(uniInbox.submissions.length, 1, "university lead receives their university's submissions");
+  const uniInbox = await forms(new Request("https://sahwa.world/api/forms?view=inbox", { headers: { cookie: uniLead.cookie } }));
+  assert.equal(uniInbox.status, 403, "general university leads no longer review incoming forms");
+  const womenLead = await member("مسؤولة الجامعة", { gender:"بنت", roles:[{roleId:"university-women-lead",university:"استنيا",sector:"women"}] });
+  assert.equal((await forms(req("forms?view=inbox","GET",undefined,womenLead.cookie))).status,403);
+  const submittedId=(await submit.json()).id;
+  assert.equal((await forms(req("forms","PUT",{action:"respond",id:submittedId,revision:1,status:"accepted"},uniLead.cookie))).status,403);
+  assert.equal((await forms(req("forms","DELETE",{target:"inbox",id:submittedId,revision:1},uniLead.cookie))).status,403);
   const otherInbox = await (await forms(new Request("https://sahwa.world/api/forms?view=inbox", { headers: { cookie: otherLead.cookie } }))).json();
   assert.equal(otherInbox.submissions.length, 0, "a client-supplied university does not reroute the request");
   const complaints = (await db.query("SELECT id FROM sahwa_form_definitions WHERE slug='complaints'")).rows[0].id;
@@ -770,4 +775,18 @@ test("activity history exposes only the relevant sector and records before and a
  assert.ok(history.some(h=>h.action==="event.edit"&&h.details.before.title==="لقاء أول"&&h.details.after.title==="لقاء معدل"));
  assert.equal((await (await events(req("events?view=history","GET",undefined,women.cookie))).json()).history.length,0);
  assert.equal((await events(req("events?view=history","GET",undefined,lead.cookie))).status,403);
+});
+
+test("legacy submissions directly addressed to university coordinators remain available to central leadership",async()=>{
+ const {forms}=handlers();
+ const central=await member("المسؤول العام",{roles:[{roleId:"sahwa-lead"}]});
+ const campus=await member("مسؤول الجامعة",{roles:[{roleId:"university-youth-lead",university:"استنيا",sector:"youth"}]});
+ const volunteer=await member("متطوع",{});
+ const form=(await platform.forms()).find(f=>f.slug==="general-suggestions");
+ const id=await platform.createSubmission({formId:form.id,form:{id:form.id,title:form.title,confidential:false},submitterId:volunteer.id,answers:{title:"طلب قديم"},routeRole:"university-youth-lead",routeUniversity:"استنيا",routeSector:"youth",isTest:false});
+ assert.equal((await forms(req("forms?view=inbox","GET",undefined,campus.cookie))).status,403);
+ const inbox=await (await forms(req("forms?view=inbox","GET",undefined,central.cookie))).json();
+ assert.ok(inbox.submissions.some(s=>s.id===id));
+ assert.equal((await forms(req("forms","PUT",{action:"respond",id,revision:1,status:"accepted"},central.cookie))).status,200);
+ assert.deepEqual(routeFor({routing:{by:"fixed",role:"university-youth-lead"}},{university:"استنيا",sector:"youth"},{}),{roleId:"sahwa-lead",university:null,sector:null});
 });

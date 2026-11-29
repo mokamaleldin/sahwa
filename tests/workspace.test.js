@@ -9,7 +9,7 @@ const activityLead = [...campusLead, "inbox"];
 const relationsLead = ["volunteers", "relations", "relations-history", "inbox", "studio", "events"];
 const expected = {
   "sahwa-lead": [...activityLead, "forms", "relations", "relations-history", "audit"],
-  "women-sector-lead": activityLead, "university-youth-lead": activityLead, "university-women-lead": activityLead,
+  "women-sector-lead": activityLead, "university-youth-lead": campusLead, "university-women-lead": campusLead,
   "internal-activities-lead": activityLead, "central-activities-lead": activityLead,
   "internal-activities-member": ["events"], "central-activities-member": ["events"],
   "university-relations-lead": relationsLead, "central-relations-lead": relationsLead,
@@ -87,4 +87,14 @@ test("relation managers get a separate workspace history page directly after the
   assert.ok(!workspaceData(peer).some(t=>t.id==="relations-history"));
   const denied=member(PLATFORM_ROLES.find(r=>r.id==="central-relations-lead"),"نشط",[{id:"deny",permission:"relations.manage",effect:"deny"}]);
   assert.ok(!workspaceData(denied).some(t=>t.id==="relations-history"));
+});
+
+test("general university coordinators have no incoming forms by default", () => {
+  for(const id of ["university-youth-lead","university-women-lead"]){
+    const actor=member(PLATFORM_ROLES.find(r=>r.id===id),"نشط");
+    assert.equal(canAny(actor,"forms.review"),false);
+    assert.equal(canAny(actor,"inbox.open"),false);
+    assert.equal(canAny(actor,"forms.submit"),true);
+    assert.deepEqual(workspaceData(actor).map(t=>t.id),campusLead);
+  }
 });
