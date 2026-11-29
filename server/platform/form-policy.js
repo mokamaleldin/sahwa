@@ -20,7 +20,7 @@ export function recipientMatches(actor,target){
   return matches&&!denied(actor,"forms.review",{university:target.university||"*central*",sector:target.sector||null,team:roleById(target.roleId)?.team||null});
 }
 export function mayReview(actor,s){
-  if(!s||s.form?.confidential)return false;
+  if(!s||s.form?.confidential||retired({slug:s.formSlug,confidential:s.formConfidential}))return false;
   return (s.routeTargets||[{roleId:s.routeRole,university:s.routeUniversity,sector:s.routeSector}]).some(t=>recipientMatches(actor,t));
 }
 export function validateAudience(input){

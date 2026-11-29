@@ -375,7 +375,7 @@ export function createPlatformStore(getClient = getSql) {
         ) ORDER BY s.created_at DESC${existenceOnly?" LIMIT 20":""}`,[actor.isTest,actor.status==="نشط"?actor.volunteerId:null,JSON.stringify(actor.status==="نشط"?actor.assignments:[]),actor.university||null,actor.sector||null]);
     },
     async submission(id) {
-      return one(`SELECT ${SUBMISSION}, s.is_test AS "isTest", s.archived_from_inbox_at AS "archivedFromInboxAt", s.direct_relation AS "directRelation", s.relation_record AS "relationRecord", s.relation_owner AS "relationOwner", s.relation_access AS "relationAccess", s.relation_archived_at AS "relationArchivedAt" FROM sahwa_form_submissions s WHERE s.id=$1`, [id]);
+      return one(`SELECT ${SUBMISSION}, s.is_test AS "isTest", s.archived_from_inbox_at AS "archivedFromInboxAt", s.direct_relation AS "directRelation", s.relation_record AS "relationRecord", s.relation_owner AS "relationOwner", s.relation_access AS "relationAccess", s.relation_archived_at AS "relationArchivedAt", f.slug AS "formSlug", f.confidential AS "formConfidential" FROM sahwa_form_submissions s JOIN sahwa_form_definitions f ON f.id=s.form_id WHERE s.id=$1`, [id]);
     },
     async respond(id, revision, status, response, by, audit = null) {
       const update = "UPDATE sahwa_form_submissions SET status=$3, response=$4, responded_by=$5, revision=revision+1, updated_at=now() WHERE id=$1 AND revision=$2 RETURNING id";

@@ -198,7 +198,9 @@ export function applyFinance(original,actor,input,{units,people,events=[]}){
    const spent=amount(input.spent,true),returned=amount(input.returned,true);if(!spent&&!returned||spent+returned>a.outstanding)fail("المبالغ تتجاوز المال المسلم.");
    r.proof={spent,returned,...docs(input,spent>0),note:txt(input.note,"التفاصيل",600,false),at:new Date().toISOString()};r.status="settling";addNote(r,actor,"proof");
   }else{
-   op();if(!OPEN_STATES.includes(r.status))fail("الطلب غير معتمد أو مكتمل.");
+   if(action==="settle"&&isSelf(actor,r))forbid();
+   if(action==="settle"&&mode==="oversight"){oversight();if(!r.escalated||!r.requester.roles.includes("finance-lead"))forbid();}else op();
+   if(!OPEN_STATES.includes(r.status))fail("الطلب غير معتمد أو مكتمل.");
    if(action==="deliver"){
     const n=amount(input.amount);if(n>a.cashReserved)fail("المبلغ يتجاوز الجزء المعتمد غير المسلم.");
     const w=findWallet(state,input.walletId,r.currency);const personId=input.personId;if(!knownPerson(personId)||personId!==r.requester.id)fail("اختر مقدم الطلب مستلمًا للأموال.");
@@ -238,8 +240,8 @@ export function applyFinance(original,actor,input,{units,people,events=[]}){
     if(fee>state.limits[w.currency].approval)fail("الرسوم تتجاوز التفويض.");
     entry(state,actor,command,{...common,type:"transfer",toWalletId:to.id,toCurrency:to.currency,toAmount:targetAmount,fee,exchangeRate:targetAmount/n});
    }else{
-    let b=null;let u=null;if(action==="expense"){if(n>state.limits[w.currency].approval)fail("المصروف يتجاوز التفويض.");u=unit(input.unitId,units);b=findBudget(state,input.budgetId,u.id,w.currency,common.date);}
-    entry(state,actor,command,{...common,type:action,budgetId:b?.id||null,unitId:u?.id||null,eventId:getEvent(input.eventId)});
+    let b=null;let u=null;if(action==="expense"){if(input.personId&&(!knownPerson(input.personId)||input.personId===actor.volunteerId))fail("المصروف الشخصي يحتاج طلبًا واعتمادًا مستقلًا.",403);if(n>state.limits[w.currency].approval)fail("المصروف يتجاوز التفويض.");u=unit(input.unitId,units);b=findBudget(state,input.budgetId,u.id,w.currency,common.date);}
+    entry(state,actor,command,{...common,type:action,budgetId:b?.id||null,unitId:u?.id||null,personId:action==="expense"?(input.personId||null):null,eventId:getEvent(input.eventId)});
    }
   }
  }else fail("إجراء غير معروف.");

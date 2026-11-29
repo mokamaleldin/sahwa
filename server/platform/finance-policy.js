@@ -15,7 +15,7 @@ export function assignmentUnit(a){
 }
 export function financeUnits(people=[],projects=[]){
  const universities=[...new Set([...UNIVERSITIES,...people.map(p=>p.university)].filter(Boolean))];
- const central=[...new Set(PLATFORM_ROLES.filter(r=>r.scope==="central").map(r=>r.team))].filter(t=>!["central-activities","review","archive","central-volunteers","finance","women-sector"].includes(t));
+ const central=[...new Set(PLATFORM_ROLES.filter(r=>r.scope==="central").map(r=>r.team))].filter(t=>t!=="central-activities");
  return [...universities.map(u=>({id:"u:"+u,title:"جامعة "+u})),...central.map(t=>({id:"c:"+t,title:TEAM_TITLES[t]})),{id:"c:central-activities:youth",title:"أنشطة الشباب المركزية"},{id:"c:central-activities:women",title:"أنشطة الطالبات المركزية"},...projects];
 }
 export function requestUnits(actor,state,units){

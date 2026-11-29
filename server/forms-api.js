@@ -235,7 +235,7 @@ export function createFormsHandler(teamStore, platformStore, financeStore = null
         if (input.id) {
           const existing = await platformStore.form(String(input.id));
           if (!existing) throw new TeamError("النموذج غير موجود.", 404);
-          if (existing.confidential && definition.active) throw new TeamError("لا يُفعّل نموذج الشكاوى قبل اعتماد جهة استقبال مستقلة ومسار وصول آمن.", 409, "CONFIDENTIAL_LOCKED");
+          if (retired(existing)) throw new TeamError("لا يُفعّل نموذج الشكاوى قبل اعتماد جهة استقبال مستقلة ومسار وصول آمن.", 409, "CONFIDENTIAL_LOCKED");
           if(existing.slug==="relations-bank"){
             if(!definition.fields.some(f=>f.id==="scope"&&f.type==="select"&&f.required&&["جامعي","مركزي"].every(o=>f.options.includes(o)))||!definition.fields.some(f=>f.id==="name"&&f.required&&f.type==="short_text"))throw new TeamError("حقلا اسم الجهة والنطاق أساسيان لربط سجل العلاقات.");
           }
