@@ -123,7 +123,7 @@ export function createFormsHandler(teamStore, platformStore) {
         }
         if (view === "inbox") {
           if (!canAny(actor, "forms.review")) throw forbidden();
-          const submissions = (await platformStore.submissionsForRoles(actor.isTest, ROUTE_ROLES, actor.permissions)).filter((s) => mayReview(actor, s));
+          const submissions = (await platformStore.submissionsForRoles(actor.isTest, ROUTE_ROLES, actor.permissions)).filter((s) => mayReview(actor, s) && (!actor.preview || (!s.form?.confidential && !forms.find(f=>f.id===s.formId)?.confidential)));
           return json({
             submissions: submissions.map((s) => ({ ...s, routeTitle: roleTitle(s.routeRole, s.routeSector), statusLabel: STATUSES[s.status] })),
             statuses: STATUSES,
@@ -134,7 +134,7 @@ export function createFormsHandler(teamStore, platformStore) {
         const visibleForms = forms.filter((f) => f.active && !f.confidential && formVisibleTo(f, actor)).map(({ routing: _r, ...f }) => f);
         const pendingForms = forms.filter((f) => f.confidential || !f.active).map((f) => ({ id: f.id, title: f.title, description: f.description, confidential: f.confidential }));
         if (actor.kind !== "account") return json({ forms: visibleForms, pending: pendingForms, submissions: [], statuses: STATUSES });
-        const mine = await platformStore.submissionsBy(actor.volunteerId);
+        const mine = (await platformStore.submissionsBy(actor.volunteerId)).filter(s=>!actor.preview || (!s.form?.confidential && !forms.find(f=>f.id===s.formId)?.confidential));
         return json({
           forms: visibleForms,
           pending: pendingForms,

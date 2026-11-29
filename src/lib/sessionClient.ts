@@ -1,7 +1,7 @@
 export type SessionStatus = 'loading' | 'authenticated' | 'anonymous' | 'error';
 export interface SessionNav { dashboard: boolean; community: boolean; workspace: boolean; directory: boolean; guide: boolean; forms: boolean; manageForms?: boolean; inbox?: boolean; profile: boolean; achievements: boolean; admin: boolean; globalAdmin: boolean }
 export interface WorkspaceToolSummary { id: string; title: string; href: string }
-export interface SessionUser { id: string; fullName: string; email: string; accessRole: 'admin' | 'volunteer'; university: string; username?: string | null; kind?: 'owner' | 'shared' | 'account'; isTest?: boolean; mustChangePassword?: boolean; nav?: SessionNav; workspaceTools?: WorkspaceToolSummary[] }
+export interface SessionUser { id: string; fullName: string; email: string; accessRole: 'admin' | 'volunteer'; university: string; username?: string | null; kind?: 'owner' | 'shared' | 'account'; isTest?: boolean; mustChangePassword?: boolean; nav?: SessionNav; workspaceTools?: WorkspaceToolSummary[]; preview?: {expiresAt:string} }
 export interface SessionSnapshot { status: SessionStatus; error: string; user: SessionUser | null }
 const INITIAL: SessionSnapshot = { status: 'loading', error: '', user: null };
 const RECHECK_MS = 30_000;
@@ -90,3 +90,13 @@ export const SESSION_CHANGE_KEY = 'sahwa:session-change:v1';
 export const sessionClient = createSessionClient(undefined, () => {
   try { window.localStorage.setItem(SESSION_CHANGE_KEY, `${Date.now()}:${Math.random()}`); } catch { /* Storage is optional; focus still rechecks the server. */ }
 });
+
+export const PREVIEW_CHANGE_KEY = 'sahwa:preview-change:v1';
+export async function changeAccountPreview(action: 'preview-start' | 'preview-end', volunteerId?: string) {
+  const response=await fetch('/api/auth',{method:'POST',cache:'no-store',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,volunteerId})});
+  const data=await response.json().catch(()=>null);
+  if(!response.ok || !data?.changed) throw new Error(data?.error || 'تعذر تغيير وضع المعاينة.');
+  try { window.localStorage.setItem(PREVIEW_CHANGE_KEY, String(Date.now())); } catch { /* optional */ }
+  // Full navigation clears previously rendered data and cached client state.
+  window.location.replace('/team');
+}
