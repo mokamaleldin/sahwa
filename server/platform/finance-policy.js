@@ -18,12 +18,13 @@ export function financeUnits(people=[],projects=[]){
  const central=[...new Set(PLATFORM_ROLES.filter(r=>r.scope==="central").map(r=>r.team))].filter(t=>t!=="central-activities");
  return [...universities.map(u=>({id:"u:"+u,title:"جامعة "+u})),...central.map(t=>({id:"c:"+t,title:TEAM_TITLES[t]})),{id:"c:central-activities:youth",title:"أنشطة الشباب المركزية"},{id:"c:central-activities:women",title:"أنشطة الطالبات المركزية"},...projects];
 }
-export function requestUnits(actor,state,units){
+export function defaultRequestUnits(actor,units){
+ if(actor.kind==="owner")return units.filter(u=>u.id==="c:leadership");
  if(actor.kind!=="account"||actor.status!=="نشط"||!canAny(actor,"forms.submit"))return [];
- const allowed=new Set();
- for(const g of state.grants){
-  if(g.personId===actor.volunteerId){if(g.unitId)allowed.add(g.unitId);else for(const a of actor.assignments)allowed.add(assignmentUnit(a));}
-  if(g.roleId)for(const a of actor.assignments){if(a.roleId!==g.roleId)continue;const id=assignmentUnit(a);if(id&&(!g.unitId||g.unitId===id))allowed.add(id);}
- }
+ const allowed=new Set((actor.assignments||[]).filter(a=>roleById(a.roleId)?.level==="lead").map(assignmentUnit));
  return units.filter(u=>allowed.has(u.id));
+}
+export function requestUnits(actor,state,units){
+ if(actor.volunteerId&&(state.requestExclusions||[]).includes(actor.volunteerId))return [];
+ return defaultRequestUnits(actor,units);
 }

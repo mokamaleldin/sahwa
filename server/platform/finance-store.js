@@ -7,7 +7,7 @@ export function createFinanceStore(getClient=getSql){
   async load(isTest){
     const [row]=await getClient().query("SELECT revision,data FROM sahwa_finance_state WHERE is_test=$1",[isTest]);
     if(!row)throw new TeamError("النظام المالي غير مهيأ.",503);
-    return {revision:row.revision,state:{...initialFinance(),...row.data}};
+    return {revision:row.revision,state:{...initialFinance(),...row.data,reserve:{...initialFinance().reserve,...row.data.reserve},limits:{...initialFinance().limits,...row.data.limits}}};
   },
   async commit(actor,revision,state,action,details){
     const rows=await getClient().query(`WITH changed AS (
