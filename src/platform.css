@@ -313,8 +313,6 @@
 @media (max-width: 640px) { .dialog-tabs { padding-inline:16px; } }
 
 /* Compact administrator filter panel: one scrollable row of unit selectors. */
-.volunteer-filter-panel .team-volunteer-filters { grid-template-columns:minmax(160px,1.3fr) repeat(auto-fit,minmax(115px,1fr)); }
-.volunteer-filter-panel .team-volunteer-filters:has(select):has(.team-field:nth-child(6)) { grid-template-columns:minmax(150px,1.2fr) repeat(5,minmax(100px,1fr)); }
 .volunteer-unit-filters { border-top:1px solid var(--line); margin-top:16px; padding-top:12px; min-width:0; }
 .volunteer-unit-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; font-size:12px; color:var(--text-muted); }
 .volunteer-unit-row { display:flex; flex-wrap:nowrap; gap:6px; overflow-x:auto; max-width:100%; padding:3px 2px 7px; }
@@ -322,4 +320,4 @@
 .volunteer-unit-row button strong { font-size:12px; font-variant-numeric:tabular-nums; }
 .volunteer-unit-row button[aria-pressed="true"] { color:#fff; background:var(--brand-primary); border-color:var(--brand-primary); }
 .volunteer-unit-row button:focus-visible { outline:2px solid var(--brand-primary); outline-offset:2px; }
-@media(max-width:1100px){.volunteer-filter-panel .team-volunteer-filters,.volunteer-filter-panel .team-volunteer-filters:has(select):has(.team-field:nth-child(6)){grid-template-columns:repeat(2,minmax(0,1fr));}}
+/* Keep the original five-field desktop grid and responsive breakpoints from team.css. */

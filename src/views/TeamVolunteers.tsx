@@ -259,20 +259,24 @@ export default function TeamVolunteers({ assignment = "" }: { assignment?: strin
     [people],
   );
 
-  const filteredPeople = useMemo(() => {
+  const baseFilteredPeople = useMemo(() => {
     const scoped = people.filter((p) => {
       if (filters.status) {
         const active = p.status === "نشط";
         if (filters.status === "نشط" ? !active : active) return false;
       }
+      return true;
+    });
+    return filterVolunteers(scoped, { ...filters, status: "" });
+  }, [people, filters]);
+  const assignmentPool = useMemo(() => baseFilteredPeople.filter(p=>matchesVolunteerGroup(p,filters.teamGroup)), [baseFilteredPeople,filters.teamGroup]);
+  const filteredPeople = useMemo(() => baseFilteredPeople.filter(p=>{
       if (filters.roleState === "assigned" && !p.assignments?.length) return false;
       if (filters.roleState === "unassigned" && p.assignments?.length) return false;
       if (filters.roleState === "direct" && p.allowed?.oversightOnly) return false;
       if (filters.roleState === "oversight" && !p.allowed?.oversightOnly) return false;
       return true;
-    });
-    return filterVolunteers(scoped, { ...filters, status: "" });
-  }, [people, filters]);
+    }), [baseFilteredPeople,filters.roleState]);
 
   const results = useMemo(() => filteredPeople.filter(p=>matchesVolunteerGroup(p,filters.teamGroup)), [filteredPeople,filters.teamGroup]);
   const groupCounts = useMemo(() => VOLUNTEER_GROUPS
@@ -472,13 +476,6 @@ export default function TeamVolunteers({ assignment = "" }: { assignment?: strin
               ))}
             </select>
           </label>
-          {meta?.globalAdmin && (hasUnassigned || hasOversight) && <label className="team-field">
-            <span>التكليف</span><select value={filters.roleState} onChange={e=>update("roleState",e.target.value)}>
-              <option value="">كل التكليفات</option>
-              {hasUnassigned && <><option value="assigned">لديهم دور مسند</option><option value="unassigned">دون دور مسند</option></>}
-              {hasOversight && <><option value="direct">فريقي المباشر</option><option value="oversight">تبع الجامعات للعرض</option></>}
-            </select>
-          </label>}
           </div>
           {meta?.globalAdmin && <div className="volunteer-unit-filters">
             <div className="volunteer-unit-heading"><span>الفرق والوحدات المركزية</span>{hasFilters && <button type="button" className="team-text-button" onClick={resetFilters}>مسح الفلاتر</button>}</div>
@@ -487,7 +484,7 @@ export default function TeamVolunteers({ assignment = "" }: { assignment?: strin
             </div>
           </div>}
         </div>
-        {!meta?.globalAdmin && (hasUnassigned || hasOversight) && (
+        {(hasUnassigned || hasOversight) && (
           <div className="platform-tabs mt-4" role="tablist" aria-label="تصفية حسب التكليف">
             <button
               type="button"
@@ -495,7 +492,7 @@ export default function TeamVolunteers({ assignment = "" }: { assignment?: strin
               aria-selected={filters.roleState === ""}
               onClick={() => update("roleState", "")}
             >
-              الكل ({(meta?.globalAdmin ? people.filter(p=>matchesVolunteerGroup(p,filters.teamGroup)).length : people.length).toLocaleString("ar-EG")})
+              {meta?.globalAdmin ? "كل التكليفات" : "الكل"} ({assignmentPool.length.toLocaleString("ar-EG")})
             </button>
             {hasUnassigned && (
               <>
@@ -513,7 +510,7 @@ export default function TeamVolunteers({ assignment = "" }: { assignment?: strin
                   aria-selected={filters.roleState === "unassigned"}
                   onClick={() => update("roleState", "unassigned")}
                 >
-                  دون دور مسند ({people.filter((p) => !p.assignments?.length).length.toLocaleString("ar-EG")})
+                  دون دور مسند ({assignmentPool.filter((p) => !p.assignments?.length).length.toLocaleString("ar-EG")})
                 </button>
               </>
             )}

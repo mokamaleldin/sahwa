@@ -286,3 +286,14 @@ test('global volunteer filters have one compact unit row and a persistent univer
  assert.ok(source.includes('teamGroup:group}'));
  assert.ok(source.includes('مسح الفلاتر'));
 });
+
+test('volunteer filter panel retains the original five controls and puts assignment filters below it',async()=>{
+ const source=await import('node:fs/promises').then(fs=>fs.readFile(new URL('../src/views/TeamVolunteers.tsx',import.meta.url),'utf8'));
+ const start=source.indexOf('className="team-simple-filters team-volunteer-filters"');
+ const end=source.indexOf('className="volunteer-unit-filters"',start);
+ const panel=source.slice(start,end);
+ assert.equal((panel.match(/<select/g)||[]).length,4);
+ assert.equal((panel.match(/type="search"/g)||[]).length,1);
+ assert.ok(!panel.includes('التكليف'));
+ assert.ok(source.indexOf('aria-label="تصفية حسب التكليف"',end)>end);
+});
