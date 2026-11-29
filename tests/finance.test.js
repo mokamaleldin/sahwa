@@ -14,9 +14,9 @@ function setup(){
  const units=financeUnits(people);let state=initialFinance();const ctx={units,people};
  const act=(actor,action,fields={})=>{state=applyFinance(state,actor,{commandId:randomUUID(),action,...fields},ctx).state;return state;};
  const current=()=>state;
- act(finance,"opening-propose",{sources:[{name:"Lira",currency:"TRY",amount:"7515"},{name:"Dollar",currency:"USD",amount:"400"},{name:"Euro",currency:"EUR",amount:"0"}],date,note:"fixture delivery"});
+ act(finance,"opening-propose",{sources:[{name:"Lira",currency:"TRY",amount:"7515"}],date,note:"fixture delivery"});
  assert.equal(financeSummary(state).TRY.owned,0);assert.throws(()=>act(finance,"opening-confirm"),e=>e.status===403);
- act(owner,"opening-confirm");assert.equal(financeSummary(state).TRY.owned,751500);assert.equal(financeSummary(state).USD.owned,40000);assert.throws(()=>act(owner,"opening-confirm"));
+ act(owner,"opening-confirm");assert.equal(financeSummary(state).TRY.owned,751500);assert.equal(financeSummary(state).USD.owned,0);assert.throws(()=>act(owner,"opening-confirm"));
  const walletId=state.wallets.find(w=>w.currency==="TRY").id;
  return {owner,finance,member,other,media,ctx,act,current,walletId};
 }
@@ -38,17 +38,22 @@ test("default leaders request for real assignments, exceptions only affect new r
  const s=financeSummary(current()).TRY;assert.equal(s.owned,709500);assert.equal(s.expenses,42000);assert.equal(s.committed,0);assert.equal(current().requests[0].status,"complete");
  assert.throws(()=>act(finance,"pay",{id,walletId,amount:"420",date,document:doc}));
  act(finance,"request-access",{personId:member.volunteerId,enabled:true});assert.equal(requestUnits(member,current(),ctx.units).length,1);
+ act(finance,"request-access",{personId:other.volunteerId,enabled:true});assert.deepEqual(requestUnits(other,current(),ctx.units).map(u=>u.id),["c:media"]);assert.throws(()=>act(other,"request",input),e=>e.status===403);act(other,"request",{...input,unitId:"c:media"});act(finance,"request-access",{personId:other.volunteerId,enabled:false});assert.equal(requestUnits(other,current(),ctx.units).length,0);
 });
-test("EUR exchange uses actual received value; ordinary transfer and budgeting are disabled",()=>{
- const {finance,ctx,act,current}=setup(),usd=current().wallets.find(w=>w.currency==="USD").id;
- const command={commandId:randomUUID(),action:"exchange-usd",walletId:usd,amount:"400",toAmount:"365.06",fee:"0",date,note:"Actual conversion"};
- assert.throws(()=>act(finance,"transfer",{...command,action:"transfer"}));assert.throws(()=>act(finance,"budget",{unitId,currency:"TRY",amount:"1000"}));
- let result=applyFinance(current(),finance,command,ctx);
- assert.equal(financeSummary(result.state).USD.owned,0);assert.equal(financeSummary(result.state).EUR.owned,36506);assert.equal(financeSummary(result.state).EUR.income,0);
+test("new finance is TRY only and actual legacy exchange preserves accounting",()=>{
+ const {finance,member,ctx,act,current}=setup();
+ assert.throws(()=>act(member,"request",{unitId,currency:"EUR",amount:"100",title:"Invalid",details:"Test",needDate:date}));
+ assert.throws(()=>act(finance,"income",{currency:"EUR",amount:"100",title:"Invalid",date}));
+ assert.throws(()=>act(finance,"wallet",{currency:"USD",name:"Invalid"}));
+ assert.throws(()=>act(finance,"reserve",{currency:"EUR",amount:"10"}));
+ const old=structuredClone(current());const usd=randomUUID();old.wallets.push({id:usd,name:"Legacy USD",currency:"USD"});old.ledger.push({id:randomUUID(),type:"opening",currency:"USD",amount:40000,walletId:usd,date});
+ const command={commandId:randomUUID(),action:"exchange-legacy",walletId:usd,amount:"400",toAmount:"16000",fee:"0",date,note:"Actual conversion"};
+ let result=applyFinance(old,finance,command,ctx);
+ assert.equal(financeSummary(result.state).USD.owned,0);assert.equal(financeSummary(result.state).TRY.owned,2351500);assert.equal(financeSummary(result.state).TRY.income,0);
  assert.equal(applyFinance(result.state,finance,{...command,revision:99},ctx).duplicate,true);
  assert.throws(()=>applyFinance(result.state,finance,{...command,amount:"101"},ctx));
  result=applyFinance(result.state,finance,{commandId:randomUUID(),action:"correction",id:result.state.ledger.at(-1).id,date,note:"Reverse test"},ctx);
- assert.equal(financeSummary(result.state).USD.owned,40000);assert.equal(financeSummary(result.state).EUR.owned,0);
+ assert.equal(financeSummary(result.state).USD.owned,40000);assert.equal(financeSummary(result.state).TRY.owned,751500);
 });
 test("owner may submit but never self-approve; finance operator's own request requires independent approval",()=>{
  const {owner,finance,act,current,walletId}=setup();
