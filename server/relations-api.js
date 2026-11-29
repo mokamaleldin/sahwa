@@ -24,8 +24,9 @@ export function relationAbilities(actor, record) {
   const id = actor.volunteerId;
   const acl = id && record.access?.[id] || {};
   const own = Boolean(id && (record.ownerId === id || record.contributorId === id));
-  const view = can(actor,"relations.view",target) && (manager || own || acl.view === true);
-  const edit = view && !denied(actor,"relations.edit",target) && (manager || acl.edit === true || (record.ownerId === id && Boolean(id) && can(actor,"relations.edit",target)));
+  const eligible = actor.kind === "owner" || actor.status === "نشط";
+  const view = eligible && can(actor,"relations.view",target) && (manager || own || acl.view === true);
+  const edit = view && !denied(actor,"relations.edit",target) && ((manager && can(actor,"relations.edit",target)) || acl.edit === true || (record.ownerId === id && Boolean(id) && can(actor,"relations.edit",target)));
   const remove = view && !denied(actor,"relations.delete",target) && (can(actor,"relations.delete",target) && manager || acl.delete === true);
   return { view, canEdit:edit, canDelete:remove, canAssign:manager };
 }
@@ -41,7 +42,7 @@ export function createRelationsHandler(teamStore, platformStore) {
       if (request.method === "GET") {
         if (new URL(request.url).searchParams.get("view") === "history") {
           if (!canAny(actor,"relations.manage")) throw forbidden();
-          const history = (await platformStore.domainHistory(actor.isTest,"relation")).filter(h=>h.details.scope ? can(actor,"relations.manage",h.details.scope) : isGlobalAdmin(actor)).slice(0,200);
+          const history = (await platformStore.domainHistory(actor.isTest,"relation")).filter(h=>h.details.scope ? can(actor,"relations.manage",h.details.scope) && can(actor,"relations.view",h.details.scope) : isGlobalAdmin(actor)).slice(0,200);
           return json({history});
         }
         const places = new Set([CENTRAL, ...UNIVERSITIES, ...teamMembers.map(a=>a.university), ...scopesFor(actor,"relations.create").map(s=>s.university)]);

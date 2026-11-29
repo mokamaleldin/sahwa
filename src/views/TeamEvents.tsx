@@ -436,7 +436,7 @@ export default function TeamEvents({ openNew = false }: { openNew?: boolean } = 
                 </table>
               </div>
             </details>
-          </section>}
+          </section>
         )}
         <search>
           <label className="team-search">
@@ -586,7 +586,7 @@ export default function TeamEvents({ openNew = false }: { openNew?: boolean } = 
             </button>
           </nav>
         )}
-      </section>
+      </section>}
       {selected && editing === undefined && (
         <EventDetails
           event={selected}

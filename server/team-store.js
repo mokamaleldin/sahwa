@@ -23,7 +23,7 @@ const values = (p) => [
   p.roleId ?? null,
 ];
 export function createTeamStore(getClient = getSql) {
-  const query = (statement, params = []) =>
+  const query = (statement, params = []) => getClient().query(statement, params);
   function auditedEventQuery(statement,params,audit,action,id){
     if(!audit)return query(statement,params);
     const n=params.length;
@@ -33,7 +33,6 @@ export function createTeamStore(getClient = getSql) {
     const sql="WITH changed AS ("+statement+"), logged AS (INSERT INTO sahwa_audit_log(id,actor,actor_volunteer,action,details,is_test) SELECT $"+(n+1)+",$"+(n+2)+",$"+(n+3)+",$"+(n+4)+",$"+(n+5)+"::jsonb || jsonb_build_object('title',title,'after',"+after+"),$"+(n+6)+" FROM changed RETURNING id) SELECT id FROM changed";
     return query(sql,[...params,randomUUID(),actor.fullName,actor.volunteerId,action,JSON.stringify(summary),actor.isTest]);
   }
-    getClient().query(statement, params);
   async function eventById(id) {
     return (
       await query(

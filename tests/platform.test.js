@@ -751,3 +751,18 @@ test("relation access is per record, with independent view edit delete and scope
  assert.equal((await (await relations(req("relations?view=history","GET",undefined,campus.cookie))).json()).history.length,0);
  assert.equal((await relations(req("relations?view=history","GET",undefined,peer.cookie))).status,403);
 });
+
+test("activity history exposes only the relevant sector and records before and after", async()=>{
+ const {events}=handlers();
+ const lead=await member("مسؤول الجامعة",{roles:[{roleId:"university-youth-lead",university:"استنيا",sector:"youth"}]});
+ const central=await member("مسؤول الأنشطة",{roles:[{roleId:"central-activities-lead",sector:"youth"}]});
+ const women=await member("مسؤولة الأنشطة",{gender:"بنت",roles:[{roleId:"central-activities-lead",sector:"women"}]});
+ const created=await events(req("events","POST",{event:{title:"لقاء أول"},scope:{university:"استنيا",sector:"youth",team:"university-team"}},lead.cookie));
+ assert.equal(created.status,201);
+ const {event}=await created.json();
+ assert.equal((await events(req("events","PUT",{id:event.id,revision:event.revision,event:{title:"لقاء معدل"}},lead.cookie))).status,200);
+ const history=(await (await events(req("events?view=history","GET",undefined,central.cookie))).json()).history;
+ assert.ok(history.some(h=>h.action==="event.edit"&&h.details.before.title==="لقاء أول"&&h.details.after.title==="لقاء معدل"));
+ assert.equal((await (await events(req("events?view=history","GET",undefined,women.cookie))).json()).history.length,0);
+ assert.equal((await events(req("events?view=history","GET",undefined,lead.cookie))).status,403);
+});
