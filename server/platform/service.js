@@ -265,11 +265,13 @@ export function workspaceData(actor) {
   if (mayOpenRelationsHistory(actor))
     tools.push({ id: "relations-history", title: "سجل تغييرات العلاقات", href: "/team/relations/history" });
   add("forms.manage", "forms", "إدارة النماذج", "/team/forms/manage");
-  add("forms.review", "inbox", "الطلبات الواردة", "/team/forms/inbox", "inbox.open");
-  add("posts.publish", "publish", "نشر مستجد", "/team/workspace/publish");
-  add("studio.use", "studio", "استوديو صحوة", "/team/workspace/studio");
+  if (!isGlobalAdmin(actor) && (actor.formInbox ?? (canAny(actor,"forms.review") && canAny(actor,"inbox.open")))) tools.push({id:"inbox",title:"الطلبات الواردة",href:"/team/forms/inbox"});
+  if (!isGlobalAdmin(actor)) {
+    add("posts.publish", "publish", "نشر مستجد", "/team/workspace/publish");
+    add("studio.use", "studio", "استوديو صحوة", "/team/workspace/studio");
+  }
   if (canAny(actor, "audit.view") || canAny(actor, "settings.manage"))
-    tools.push({ id: "audit", title: "سجل التغييرات والإعدادات", href: "/team/admin" });
+    tools.push({ id: "audit", title: "سجل التغييرات", href: "/team/admin" });
   return tools;
 }
 

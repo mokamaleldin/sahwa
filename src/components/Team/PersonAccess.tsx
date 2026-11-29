@@ -163,7 +163,7 @@ export default function PersonAccess({
                     <p className="platform-muted">
                       {a.scope}
                       {a.teamTitle ? ` · ${a.teamTitle}` : ""}
-                      {a.deferred ? " · مساحة العمل مؤجلة" : ""}
+                      
                     </p>
                   </div>
                   {a.canChange && (

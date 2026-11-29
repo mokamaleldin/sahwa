@@ -11,7 +11,7 @@ const ITEMS = [
   { to: "/team/workspace", label: "مساحة العمل", key: "workspace" },
   { to: "/team/people", label: "فريق صحوة", key: "directory" },
   { to: "/team/guide", label: "لائحة صحوة", key: "guide" },
-  { to: "/team/forms", label: "النماذج والاقتراحات", key: "forms", end: true },
+  { to: "/team/forms", label: "النماذج", key: "forms", end: true },
 ] as const;
 
 function isWorkspacePath(path: string) {

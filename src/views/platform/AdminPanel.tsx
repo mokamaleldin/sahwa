@@ -87,6 +87,7 @@ function Audit() {
     { id: string; actor: string; action: string; details: Json; createdAt: string; targetName: string | null }[] | null
   >(null);
   const [query, setQuery] = useState("");
+  const [section,setSection]=useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -98,11 +99,12 @@ function Audit() {
   const filtered = useMemo(() => {
     if (!log) return [];
     const q = normalizeSearch(query);
-    if (!q) return log;
-    return log.filter((e) =>
+    const scoped=log.filter(e=>!section||e.action.startsWith(section+"."));
+    if (!q) return scoped;
+    return scoped.filter((e) =>
       normalizeSearch([e.actor, ACTIONS[e.action] || e.action, e.targetName || "", formatDetails(e.details)].join(" ")).includes(q),
     );
-  }, [log, query]);
+  }, [log, query,section]);
 
   if (!log) {
     return error ? (
@@ -119,7 +121,8 @@ function Audit() {
   return (
     <>
       {log.length > 0 && (
-        <search className="mb-4">
+        <search className="mb-4 flex flex-wrap gap-3">
+          <label className="team-field"><span>القسم</span><select value={section} onChange={e=>setSection(e.target.value)}><option value="">كل الأقسام</option>{Object.entries({event:"الفعاليات",relation:"العلاقات",finance:"المالية",form:"النماذج",submission:"الطلبات",volunteer:"المتطوعون",account:"الحسابات",role:"الأدوار",permission:"الصلاحيات"}).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
           <label className="team-search" style={{ maxWidth: 420 }}>
             <span className="sr-only">البحث في سجل التغييرات</span>
             <Search size={18} aria-hidden="true" />
