@@ -6,9 +6,9 @@ import { workspaceData, communityData } from "../server/platform/service.js";
 
 const campusLead = ["volunteers", "events", "publish", "studio"];
 const activityLead = [...campusLead, "inbox"];
-const relationsLead = ["volunteers", "relations", "inbox", "studio", "events"];
+const relationsLead = ["volunteers", "relations", "relations-history", "inbox", "studio", "events"];
 const expected = {
-  "sahwa-lead": [...activityLead, "forms", "relations", "audit"],
+  "sahwa-lead": [...activityLead, "forms", "relations", "relations-history", "audit"],
   "women-sector-lead": activityLead, "university-youth-lead": activityLead, "university-women-lead": activityLead,
   "internal-activities-lead": activityLead, "central-activities-lead": activityLead,
   "internal-activities-member": ["events"], "central-activities-member": ["events"],
@@ -73,4 +73,18 @@ test("community keeps confirmed completions in the seven Istanbul calendar days 
     event("other","2026-11-26","completed","internal-activities")],"2026-11-26");
   assert.deepEqual(feed.weekEvents.map((e) => e.id),["start","today","other"]);
   assert.deepEqual(feed.upcomingEvents.map((e) => e.id),["soon"]);
+});
+
+test("relation managers get a separate workspace history page directly after the ledger",()=>{
+  for (const id of ["central-relations-lead","university-relations-lead","sahwa-lead"]) {
+    const actor=member(PLATFORM_ROLES.find(r=>r.id===id),"نشط");
+    const tools=workspaceData(actor);
+    const index=tools.findIndex(t=>t.id==="relations");
+    assert.ok(index>=0);
+    assert.equal(tools[index+1]?.href,"/team/relations/history");
+  }
+  const peer=member(PLATFORM_ROLES.find(r=>r.id==="central-relations-member"),"نشط");
+  assert.ok(!workspaceData(peer).some(t=>t.id==="relations-history"));
+  const denied=member(PLATFORM_ROLES.find(r=>r.id==="central-relations-lead"),"نشط",[{id:"deny",permission:"relations.manage",effect:"deny"}]);
+  assert.ok(!workspaceData(denied).some(t=>t.id==="relations-history"));
 });
