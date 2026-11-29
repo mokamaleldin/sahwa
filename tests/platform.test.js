@@ -771,3 +771,21 @@ test("activity history exposes only the relevant sector and records before and a
  assert.equal((await (await events(req("events?view=history","GET",undefined,women.cookie))).json()).history.length,0);
  assert.equal((await events(req("events?view=history","GET",undefined,lead.cookie))).status,403);
 });
+
+test("historical events can be attributed to former and archived volunteers",async()=>{
+ const {events}=handlers();
+ const admin=await member("مسؤول عام",{roles:[{roleId:"sahwa-lead"}]});
+ const former=await member("كامليا",{gender:"بنت",status:"غير نشط",account:false});
+ const archived=await member("متطوعة سابقة",{gender:"بنت",account:false});
+ await db.query("UPDATE sahwa_volunteers SET archived_at=now() WHERE id=$1",[archived.id]);
+ const data=(await (await events(req("events","GET",undefined,admin.cookie))).json());
+ assert.ok(data.volunteers.some(p=>p.id===former.id&&p.status==="غير نشط"));
+ assert.ok(data.volunteers.some(p=>p.id===archived.id&&p.status.includes("مؤرشف")));
+ const old=await store.createEvent({title:"فعالية قديمة",eventDate:"2025-01-01",responsibleId:null,attendance:null,notes:""},{});
+ for(const p of [former,archived]){
+  const existing=await store.eventById(old.id);
+  const result=await events(req("events","PUT",{id:old.id,revision:existing.revision,event:{...existing,responsibleId:p.id}},admin.cookie));
+  assert.equal(result.status,200);
+  assert.equal((await result.json()).event.responsibleId,p.id);
+ }
+});

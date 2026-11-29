@@ -43,7 +43,7 @@ function deletable(actor, event) {
 }
 
 async function responsibleOptions(platform, actor, targets) {
-  const [people, assignments] = await Promise.all([platform.people(actor.isTest), platform.assignments(actor.isTest)]);
+  const [people, assignments] = await Promise.all([platform.people(actor.isTest, { includeArchived: true }), platform.assignments(actor.isTest)]);
   const byPerson = new Map();
   for (const a of assignments) {
     if (!byPerson.has(a.volunteerId)) byPerson.set(a.volunteerId, []);
@@ -51,11 +51,11 @@ async function responsibleOptions(platform, actor, targets) {
   }
   return people.filter((p) => {
     const scopes = volunteerTargets({ ...p, sector: sectorForGender(p.gender) }, byPerson.get(p.id));
-    return p.status === "نشط" && targets.some((t) => can(actor, "events.manage", t)
+    return targets.some((t) => can(actor, "events.manage", t)
       || (isLegacyUntagged(t) && hasWideEventRight(actor, "events.manage", t))
       || (t.team === "women-sector" && sectorForGender(p.gender) === "women") || scopeMatches(t, scopes)
       || (t.team === "university-team" && scopeMatches({ ...t, team: null }, scopes)));
-  }).map(({ id, fullName, university }) => ({ id, fullName, university }));
+  }).map(({ id, fullName, university, status, archivedAt }) => ({ id, fullName, university, status: archivedAt ? "عضو سابق — مؤرشف" : status }));
 }
 
 function progressValue(value) {
