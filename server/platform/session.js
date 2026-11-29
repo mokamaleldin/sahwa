@@ -65,7 +65,16 @@ export async function currentActor(request, { platformStore }) {
   if (!token || !platformStore) return null;
   const row = await platformStore.sessionAccount(tokenHash(token));
   if (!row || row.accountStatus !== "active") return null;
-  if (row.isOwner) return ownerActor(row);
+  if (row.isOwner) {
+    if (!row.previewVolunteerId) return ownerActor(row);
+    // Never silently fall back to owner privileges when a preview expires or
+    // its target becomes unavailable. The owner must explicitly exit or log in.
+    if (!row.previewValid || row.mustChangePassword) return null;
+    const target=await platformStore.previewAccount(row.previewVolunteerId);
+    if (!target) return null;
+    const actor=await actorFromRow(target, platformStore);
+    return {...actor,preview:{expiresAt:row.previewExpiresAt}};
+  }
   if (!row.id || row.archivedAt) return null;
   return actorFromRow(row, platformStore);
 }
@@ -73,6 +82,8 @@ export async function currentActor(request, { platformStore }) {
 export async function requireActor(request, stores, { allowPasswordChange = false } = {}) {
   const actor = await currentActor(request, stores);
   if (!actor) throw new TeamError("سجّل الدخول للوصول إلى مساحة الفريق.", 401, "UNAUTHORIZED");
+  if (actor.preview && !["GET","HEAD","OPTIONS"].includes(request.method))
+    throw new TeamError("أنت في وضع المعاينة للقراءة فقط. ارجع إلى حساب الإدارة لتنفيذ التعديلات.",403,"PREVIEW_READ_ONLY");
   if (actor.mustChangePassword && !allowPasswordChange)
     throw new TeamError("غيّر كلمة المرور المؤقتة أولًا.", 403, "PASSWORD_CHANGE_REQUIRED");
   return actor;
@@ -143,6 +154,7 @@ export function sessionUser(actor) {
     isTest: actor.isTest,
     mustChangePassword: actor.mustChangePassword,
     nav,
+    ...(actor.preview ? {preview:actor.preview} : {}),
     workspaceTools: ws.map(({ id, title, href }) => ({ id, title, href })),
   };
 }
