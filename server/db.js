@@ -25,7 +25,7 @@ async function localClient() {
 // Platform migrations (004, 005) are additive and idempotent. When a
 // deployment reaches a database that does not have them yet, they run once
 // per server instance before the first query.
-const PLATFORM_MIGRATIONS = ["004-platform.sql", "005-owner-email-login.sql", "006-platform-simplification.sql", "007-team-workspace.sql", "008-hide-own-submissions.sql", "009-platform-improvements.sql", "010-relation-access.sql", "011-owner-preview.sql", "012-dynamic-forms.sql", "013-finance.sql", "014-media-issues.sql", "015-simple-finance.sql"];
+const PLATFORM_MIGRATIONS = ["004-platform.sql", "005-owner-email-login.sql", "006-platform-simplification.sql", "007-team-workspace.sql", "008-hide-own-submissions.sql", "009-platform-improvements.sql", "010-relation-access.sql", "011-owner-preview.sql", "012-dynamic-forms.sql", "013-finance.sql", "014-media-issues.sql", "015-simple-finance.sql", "016-finance-try.sql"];
 
 async function applied(client) {
   const [state] = await client.query(
@@ -40,7 +40,8 @@ async function applied(client) {
        EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='sahwa_form_submissions' AND column_name='route_targets') AS "m012",
        to_regclass('public.sahwa_finance_state') IS NOT NULL AS "m013",
        EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='sahwa_form_submissions' AND column_name='media_issue') AS "m014",
-       EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='sahwa_finance_state' AND column_name='simplified_at') AS "m015"`,
+       EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='sahwa_finance_state' AND column_name='simplified_at') AS "m015",
+       EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='sahwa_finance_state' AND column_name='try_only_at') AS "m016"`,
   );
   return state || {};
 }

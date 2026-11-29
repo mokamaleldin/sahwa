@@ -1,7 +1,7 @@
 import { requireActor,forbidden } from "./platform/session.js";
 import { json,readInput,errorResponse } from "./http.js";
 import { TeamError } from "./team-data.js";
-import { financeMode,financeUnits,requestUnits,defaultRequestUnits } from "./platform/finance-policy.js";
+import { financeMode,financeUnits,requestUnits,defaultRequestUnits,possibleRequestUnits } from "./platform/finance-policy.js";
 import { financeSummary,requestAmounts,applyFinance,STATES,walletBalances } from "./platform/finance-model.js";
 import { FINANCE_FORM_SLUG,FINANCE_CORE_IDS } from "../shared/finance-form.js";
 import { validateAnswers } from "./forms-api.js";
@@ -25,7 +25,7 @@ export function createFinanceHandler(teamStore,platformStore,financeStore){
     const eligible=mode==="operator"&&manager?(await Promise.all(people.filter(p=>p.status==="نشط"&&p.accountStatus==="active").map(async p=>{
       const candidate={kind:"account",status:p.status,volunteerId:p.id,assignments:assignments.filter(a=>a.volunteerId===p.id),grants:await platformStore.grantsOf(p.id)};
       candidate.permissions=buildPermissions(candidate);
-      return {id:p.id,name:p.fullName,university:p.university,units:defaultRequestUnits(candidate,units),enabled:!(state.requestExclusions||[]).includes(p.id)};
+      return {id:p.id,name:p.fullName,university:p.university,units:possibleRequestUnits(candidate,units),enabled:requestUnits(candidate,state,units).length>0,automatic:defaultRequestUnits(candidate,units).length>0,edited:(state.requestAllowances||[]).includes(p.id)||(state.requestExclusions||[]).includes(p.id)};
     }))).filter(p=>p.units.length):[];
     const requests=(manager?state.requests:own).map(r=>({...r,amounts:requestAmounts(state,r),transactions:state.ledger.filter(l=>l.requestId===r.id)}));
     return json({mode:mine?"requester":mode,accountId:actor.accountId,readOnly:Boolean(actor.preview),revision,allowedUnits:definition?.active?allowed:[],requests,states:STATES,events,form:{description:definition?.description||"",fields:extraFields},
@@ -39,6 +39,13 @@ export function createFinanceHandler(teamStore,platformStore,financeStore){
      if(!definition?.active)throw forbidden("الطلب المالي غير متاح حاليًا.");
      input.extraAnswers=validateAnswers({fields:extraFields},input.extraAnswers);
      input.extraFields=extraFields;
+   }
+   if(input.action==="request-access"&&input.enabled===true&&mode==="operator"){
+     const person=people.find(p=>p.id===input.personId&&p.status==="نشط"&&p.accountStatus==="active");
+     if(!person)throw new TeamError("اختر شخصًا لديه حساب مفعّل.");
+     const candidate={kind:"account",status:person.status,volunteerId:person.id,assignments:await platformStore.assignmentsOf(person.id),grants:await platformStore.grantsOf(person.id)};
+     candidate.permissions=buildPermissions(candidate);
+     if(!possibleRequestUnits(candidate,units).length)throw new TeamError("لا توجد جهة عمل فعلية لهذا الشخص.");
    }
    const result=applyFinance(state,actor,input,{units,people,events});
    if(result.duplicate)return json({saved:true,revision});

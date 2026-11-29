@@ -7,7 +7,7 @@ import { canAny } from "./access.js";
 export const CURRENCIES=["TRY","EUR","USD"];
 export const OPEN_STATES=["approved","delivered","settling"];
 export const STATES={review:"قيد المراجعة",more:"بحاجة إلى استكمال",approved:"معتمد",rejected:"مرفوض",delivered:"تم تسليم المبلغ",settling:"بانتظار الفاتورة والتسوية",complete:"مكتمل",cancelled:"ملغي"};
-export const initialFinance=()=>({wallets:[],ledger:[],budgets:[],requests:[],grants:[],requestExclusions:[],projects:[],opening:null,limits:{TRY:{approval:0,allocation:0},EUR:{approval:0,allocation:0},USD:{approval:0,allocation:0}},reserve:{TRY:0,EUR:0,USD:0},commands:[]});
+export const initialFinance=()=>({wallets:[],ledger:[],budgets:[],requests:[],grants:[],requestExclusions:[],requestAllowances:[],projects:[],opening:null,limits:{TRY:{approval:0,allocation:0},EUR:{approval:0,allocation:0},USD:{approval:0,allocation:0}},reserve:{TRY:0,EUR:0,USD:0},commands:[]});
 const fail=(message,status=400)=>{throw new TeamError(message,status);};
 const forbid=()=>fail("لا تملك صلاحية لهذا الإجراء المالي.",403);
 function amount(value,zero=false){
@@ -111,36 +111,39 @@ export function applyFinance(original,actor,input,{units,people,events=[]}){
  if(["limits","project","budget","grant","revoke","transfer"].includes(action))fail("هذا الإجراء غير متاح في النظام المالي المبسط.",409);
  if(action==="request-access"){
   op();if(!knownPerson(input.personId)||typeof input.enabled!=="boolean")fail("اختر مسؤولًا صالحًا.");
-  const excluded=new Set(state.requestExclusions||[]);
-  if(input.enabled)excluded.delete(input.personId);else excluded.add(input.personId);
-  state.requestExclusions=[...excluded];details={personId:input.personId,enabled:input.enabled};
+  const excluded=new Set(state.requestExclusions||[]),allowed=new Set(state.requestAllowances||[]);
+  if(input.enabled){excluded.delete(input.personId);allowed.add(input.personId);}else{excluded.add(input.personId);allowed.delete(input.personId);}
+  state.requestExclusions=[...excluded];state.requestAllowances=[...allowed];details={personId:input.personId,enabled:input.enabled};
  }else if(action==="opening-propose"){
   op();if(state.opening?.approvedAt||state.ledger.length)fail("تم تسجيل الرصيد الافتتاحي بالفعل.",409);
   if(!Array.isArray(input.sources)||!input.sources.length||input.sources.length>30)fail("أدخل مصادر الرصيد الفعلي.");
+  if(input.sources.some(s=>s.currency!=="TRY"))fail("سجل الرصيد الأولي بالليرة التركية فقط.");
   state.opening={sources:input.sources.map(s=>({id:randomUUID(),name:txt(s.name,"اسم المصدر",100),currency:currency(s.currency),amount:amount(s.amount,true)})),proposedBy:actorStamp(actor),date:date(input.date),note:txt(input.note,"تفاصيل التسليم",600),approvedAt:null};
   if(new Set(state.opening.sources.map(s=>s.currency+"|"+s.name)).size!==state.opening.sources.length)fail("مصادر مكررة.");
  }else if(action==="opening-confirm"){
   oversight();if(!state.opening||state.opening.approvedAt||state.ledger.length)fail("لا يوجد رصيد افتتاحي ينتظر الاعتماد.",409);
+  if(state.opening.sources.some(s=>s.currency!=="TRY"))fail("عدّل الرصيد الأولي إلى الليرة التركية أولًا.");
   if(state.opening.proposedBy.accountId===(actor.accountId||actor.id))forbid();
   for(const w of state.opening.sources){state.wallets.push({id:w.id,name:w.name,currency:w.currency});if(w.amount)entry(state,actor,command,{type:"opening",title:"رصيد افتتاحي — "+w.name,amount:w.amount,currency:w.currency,walletId:w.id,date:state.opening.date,note:state.opening.note});}
   state.opening.approvedAt=new Date().toISOString();state.opening.approvedBy=actorStamp(actor);
  }else if(action==="wallet"){
   op();if(!state.opening?.approvedAt)fail("اعتمد الرصيد الافتتاحي أولًا.");
-  const name=txt(input.name,"اسم المصدر",100),c=currency(input.currency);
+  const name=txt(input.name,"اسم المصدر",100),c=currency(input.currency);if(c!=="TRY")fail("الليرة التركية هي العملة المعتمدة.");
   if(state.wallets.some(w=>w.name===name&&w.currency===c))fail("المصدر موجود بالفعل.");
   state.wallets.push({id:randomUUID(),name,currency:c});
  }else if(action==="reserve"){
-  op();const c=currency(input.currency);state.reserve[c]=amount(input.amount,true);details={currency:c,reason:txt(input.reason,"سبب تعديل الاحتياطي",600,false)};
- }else if(action==="exchange-usd"){
+  op();const c=currency(input.currency);const n=amount(input.amount,true);if(c!=="TRY"&&n!==0)fail("لا يمكن إنشاء احتياطي جديد بعملة أخرى.");state.reserve[c]=n;details={currency:c,reason:txt(input.reason,"سبب تعديل الاحتياطي",600,false)};
+ }else if(action==="exchange-legacy"){
   op();if(!state.opening?.approvedAt)fail("اعتمد الرصيد الافتتاحي أولًا.");
-  const w=findWallet(state,input.walletId,"USD"),n=amount(input.amount),targetAmount=amount(input.toAmount),fee=amount(input.fee||"0",true);
-  if(n+fee>financeSummary(state).USD.available)fail("المبلغ يتجاوز الدولار المتاح.",409);
-  let to=state.wallets.find(w=>w.currency==="EUR"&&w.name==="رصيد اليورو");if(!to){to={id:randomUUID(),name:"رصيد اليورو",currency:"EUR"};state.wallets.push(to);}
-  entry(state,actor,command,{type:"transfer",title:"استبدال الدولار باليورو",currency:"USD",walletId:w.id,amount:n,toWalletId:to.id,toCurrency:"EUR",toAmount:targetAmount,fee,exchangeRate:targetAmount/n,date:date(input.date),note:txt(input.note,"تفاصيل التحويل الفعلي",600),document:validateAttachment(input.document)});
-  details={currency:"USD",toCurrency:"EUR"};
+  const w=findWallet(state,input.walletId),n=amount(input.amount),targetAmount=amount(input.toAmount),fee=amount(input.fee||"0",true);
+  if(w.currency==="TRY")fail("هذا الإجراء للأرصدة السابقة فقط.");
+  if(n+fee>financeSummary(state)[w.currency].available)fail("المبلغ يتجاوز الرصيد السابق المتاح.",409);
+  const choices=state.wallets.filter(w=>w.currency==="TRY");let to=choices.length===1?choices[0]:choices.find(w=>w.name==="الرصيد العام");if(!to){to={id:randomUUID(),name:"الرصيد العام",currency:"TRY"};state.wallets.push(to);}
+  entry(state,actor,command,{type:"transfer",title:"تسوية رصيد سابق بالليرة",currency:w.currency,walletId:w.id,amount:n,toWalletId:to.id,toCurrency:"TRY",toAmount:targetAmount,fee,exchangeRate:targetAmount/n,date:date(input.date),note:txt(input.note,"تفاصيل التحويل الفعلي",600),document:validateAttachment(input.document)});
+  details={currency:w.currency,toCurrency:"TRY"};
  }else if(action==="request"){
   const u=requestUnits(actor,state,units).find(x=>x.id===input.unitId);if(!u)forbid();
-  if(!["TRY","EUR"].includes(input.currency))fail("اختر الليرة أو اليورو.");
+  if(input.currency!=="TRY")fail("الطلبات المالية الجديدة بالليرة التركية فقط.");
   const r={id:randomUUID(),title:txt(input.title,"عنوان الطلب",160),unitId:u.id,unitTitle:u.title,currency:currency(input.currency),requested:amount(input.amount),approved:0,details:txt(input.details,"تفاصيل المصروف",3000),needDate:date(input.needDate),eventId:getEvent(input.eventId),requester:{...actorStamp(actor),roles:actor.assignments.map(a=>a.roleId),university:actor.university,sector:actor.sector},document:validateAttachment(input.document),extraAnswers:input.extraAnswers||{},extraFields:input.extraFields||[],status:"review",simple:true,escalated:false,budgetId:null,createdAt:new Date().toISOString(),history:[],proof:null,reason:""};
   addNote(r,actor,"request");state.requests.push(r);details={requestId:r.id,title:r.title};
  }else if(["review","request-more","proof","deliver","pay","settle","cancel","note"].includes(action)){
@@ -210,8 +213,8 @@ export function applyFinance(original,actor,input,{units,people,events=[]}){
    entry(state,actor,command,{type:"correction",title:"تصحيح "+e.reference,originalId:e.id,currency:e.currency,amount:e.amount,budgetId:e.budgetId||null,unitId:e.unitId||null,date:date(input.date),note:txt(input.note,"سبب التصحيح",600)});
   }else{
    let w;
-   if(action==="income"&&!input.walletId){const c=currency(input.currency);if(c==="USD")fail("سجل الإيرادات بالليرة أو اليورو.");const matching=state.wallets.filter(w=>w.currency===c);w=matching.length===1?matching[0]:matching.find(w=>w.name==="الرصيد العام");if(!w){w={id:randomUUID(),name:"الرصيد العام",currency:c};state.wallets.push(w);}}else w=findWallet(state,input.walletId);
-   if(w.currency==="USD")fail("سجل المعاملات الجديدة بالليرة أو اليورو.");
+   if(action==="income"&&!input.walletId){const c=currency(input.currency);if(c!=="TRY")fail("سجل الإيرادات بالليرة التركية فقط.");const matching=state.wallets.filter(w=>w.currency===c);w=matching.length===1?matching[0]:matching.find(w=>w.name==="الرصيد العام");if(!w){w={id:randomUUID(),name:"الرصيد العام",currency:c};state.wallets.push(w);}}else w=findWallet(state,input.walletId);
+   if(w.currency!=="TRY")fail("سجل المعاملات الجديدة بالليرة التركية فقط.");
    const n=amount(input.amount);
    const common={title:txt(input.title,"عنوان المعاملة",160),currency:w.currency,walletId:w.id,amount:n,date:date(input.date),note:txt(input.note,"الملاحظات",600,false),...docs(input,action==="expense")};
    let u=null;if(action==="expense"){if(input.personId&&(!knownPerson(input.personId)||input.personId===actor.volunteerId))fail("المصروف الشخصي يحتاج طلبًا واعتمادًا مستقلًا.",403);u=unit(input.unitId,units);}

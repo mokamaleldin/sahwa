@@ -24,7 +24,14 @@ export function defaultRequestUnits(actor,units){
  const allowed=new Set((actor.assignments||[]).filter(a=>roleById(a.roleId)?.level==="lead").map(assignmentUnit));
  return units.filter(u=>allowed.has(u.id));
 }
+export function possibleRequestUnits(actor,units){
+ if(actor.kind==="owner")return defaultRequestUnits(actor,units);
+ if(actor.kind!=="account"||actor.status!=="نشط"||!canAny(actor,"forms.submit"))return [];
+ const ids=new Set((actor.assignments||[]).map(assignmentUnit).filter(Boolean));
+ return units.filter(u=>ids.has(u.id));
+}
 export function requestUnits(actor,state,units){
  if(actor.volunteerId&&(state.requestExclusions||[]).includes(actor.volunteerId))return [];
+ if(actor.volunteerId&&(state.requestAllowances||[]).includes(actor.volunteerId))return possibleRequestUnits(actor,units);
  return defaultRequestUnits(actor,units);
 }
