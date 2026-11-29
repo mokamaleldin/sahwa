@@ -9,7 +9,7 @@ import { createEventsHandler } from "../server/events-api.js";
 import { createAdminHandler } from "../server/admin-api.js";
 import { createAccountHandler, createPostsHandler } from "../server/account-api.js";
 import { createRelationsHandler } from "../server/relations-api.js";
-import { createFormsHandler } from "../server/forms-api.js";
+import { createFormsHandler, routeFor } from "../server/forms-api.js";
 import { createPlatformStore } from "../server/platform/store.js";
 import { currentActor } from "../server/platform/session.js";
 import { loadRealm, dashboardData, directoryData } from "../server/platform/service.js";
@@ -775,4 +775,18 @@ test("activity history exposes only the relevant sector and records before and a
  assert.ok(history.some(h=>h.action==="event.edit"&&h.details.before.title==="لقاء أول"&&h.details.after.title==="لقاء معدل"));
  assert.equal((await (await events(req("events?view=history","GET",undefined,women.cookie))).json()).history.length,0);
  assert.equal((await events(req("events?view=history","GET",undefined,lead.cookie))).status,403);
+});
+
+test("legacy submissions directly addressed to university coordinators remain available to central leadership",async()=>{
+ const {forms}=handlers();
+ const central=await member("المسؤول العام",{roles:[{roleId:"sahwa-lead"}]});
+ const campus=await member("مسؤول الجامعة",{roles:[{roleId:"university-youth-lead",university:"استنيا",sector:"youth"}]});
+ const volunteer=await member("متطوع",{});
+ const form=(await platform.forms()).find(f=>f.slug==="general-suggestions");
+ const id=await platform.createSubmission({formId:form.id,form:{id:form.id,title:form.title,confidential:false},submitterId:volunteer.id,answers:{title:"طلب قديم"},routeRole:"university-youth-lead",routeUniversity:"استنيا",routeSector:"youth",isTest:false});
+ assert.equal((await forms(req("forms?view=inbox","GET",undefined,campus.cookie))).status,403);
+ const inbox=await (await forms(req("forms?view=inbox","GET",undefined,central.cookie))).json();
+ assert.ok(inbox.submissions.some(s=>s.id===id));
+ assert.equal((await forms(req("forms","PUT",{action:"respond",id,revision:1,status:"accepted"},central.cookie))).status,200);
+ assert.deepEqual(routeFor({routing:{by:"fixed",role:"university-youth-lead"}},{university:"استنيا",sector:"youth"},{}),{roleId:"sahwa-lead",university:null,sector:null});
 });
