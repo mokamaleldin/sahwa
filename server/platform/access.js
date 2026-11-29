@@ -51,6 +51,9 @@ export const PERMISSIONS = [
   { key: "files.view", label: "الملفات الأساسية", hidden: true },
   { key: "forms.review", label: "متابعة الطلبات الواردة" },
   { key: "forms.manage", label: "إدارة تعريفات النماذج" },
+  {key:"media.issues.view",label:"عرض بنك القضايا الإعلامية"},
+  {key:"media.issues.participate",label:"المشاركة في بنك القضايا الإعلامية"},
+  {key:"media.issues.manage",label:"إدارة بنك القضايا الإعلامية"},
   {key:"finance.view",label:"متابعة المالية"},
   {key:"finance.operate",label:"إدارة المالية"},
   {key:"finance.authorize",label:"اعتماد التفويض المالي"}
@@ -58,7 +61,7 @@ export const PERMISSIONS = [
 export const PERMISSION_KEYS = new Set(PERMISSIONS.map((p) => p.key));
 const BASE = PERMISSIONS.filter((p) => p.base).map((p) => p.key);
 // Never delegated by anyone but a global administrator.
-export const NON_DELEGABLE = new Set(["permissions.manage", "permissions.delegate", "settings.manage", "forms.manage", "audit.view","finance.view","finance.operate","finance.authorize"]);
+export const NON_DELEGABLE = new Set(["permissions.manage", "permissions.delegate", "settings.manage", "forms.manage", "audit.view","finance.view","finance.operate","finance.authorize","media.issues.view","media.issues.participate","media.issues.manage"]);
 
 const U = "@university";
 const S = "@sector";
@@ -111,7 +114,8 @@ const ROLE_DEFAULTS = {
     ...rights(["volunteers.view", "roles.assign", "accounts.view", "relations.view", "relations.manage", "relations.edit", "relations.delete"], scope(null, null, "university-relations")),
   ],
   "central-relations-member": [["relations.view", centralRelations]],
-  "media-lead": [...rights([...managedTeam, "forms.review"], media), studio],
+  "media-member": rights(["media.issues.view","media.issues.participate"],media),
+  "media-lead": [...rights([...managedTeam, "forms.review","media.issues.view","media.issues.participate","media.issues.manage"], media), studio],
   "finance-lead": rights(["finance.view","finance.operate"],scope()),
 };
 ROLE_DEFAULTS["university-women-lead"] = ROLE_DEFAULTS["university-youth-lead"];
@@ -320,3 +324,13 @@ export function eventTarget(event) {
 }
 
 export const ADMIN_PERMISSIONS = ["accounts.view", "permissions.manage", "permissions.delegate", "audit.view", "settings.manage", "forms.manage"];
+
+// The internal media bank is not a general delegated workspace. Actual appointments are required.
+export function mediaIssueAccess(actor){
+ const none={view:false,participate:false,manage:false};
+ const general=isGlobalAdmin(actor);
+ if(!general&&(actor.kind!=="account"||actor.status!=="نشط"||!actor.assignments.some(a=>["media-lead","media-member"].includes(a.roleId))))return none;
+ const target={university:CENTRAL,sector:null,team:"media"};
+ const view=can(actor,"media.issues.view",target);
+ return {view,participate:view&&can(actor,"media.issues.participate",target)&&!actor.preview,manage:view&&(general||actor.assignments.some(a=>a.roleId==="media-lead"))&&can(actor,"media.issues.manage",target)};
+}

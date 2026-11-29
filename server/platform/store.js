@@ -335,10 +335,10 @@ export function createPlatformStore(getClient = getSql) {
       )).id;
     },
     async submissionsBy(volunteerId) {
-      return query(`SELECT ${SUBMISSION} FROM sahwa_form_submissions s WHERE s.submitter_volunteer=$1 AND NOT COALESCE((s.form_snapshot->>'confidential')::boolean,false) AND EXISTS(SELECT 1 FROM sahwa_form_definitions f WHERE f.id=s.form_id AND NOT f.confidential AND f.slug NOT IN ('general-suggestions','complaints','suggestion-to-lead')) AND NOT s.direct_relation AND s.hidden_by_submitter_at IS NULL ORDER BY s.created_at DESC`, [volunteerId]);
+      return query(`SELECT ${SUBMISSION} FROM sahwa_form_submissions s WHERE s.submitter_volunteer=$1 AND NOT COALESCE((s.form_snapshot->>'confidential')::boolean,false) AND EXISTS(SELECT 1 FROM sahwa_form_definitions f WHERE f.id=s.form_id AND NOT f.confidential AND f.slug NOT IN ('general-suggestions','complaints','suggestion-to-lead','media-ideas')) AND NOT s.direct_relation AND s.hidden_by_submitter_at IS NULL ORDER BY s.created_at DESC`, [volunteerId]);
     },
     async hideOwnSubmission(id, volunteerId, isTest) {
-      const rows = await query("UPDATE sahwa_form_submissions SET hidden_by_submitter_at=now() WHERE id=$1 AND submitter_volunteer=$2 AND is_test=$3 AND NOT direct_relation AND NOT COALESCE((form_snapshot->>'confidential')::boolean,false) AND EXISTS (SELECT 1 FROM sahwa_form_definitions f WHERE f.id=sahwa_form_submissions.form_id AND NOT f.confidential AND f.slug NOT IN ('general-suggestions','complaints','suggestion-to-lead')) RETURNING id", [id, volunteerId, isTest]);
+      const rows = await query("UPDATE sahwa_form_submissions SET hidden_by_submitter_at=now() WHERE id=$1 AND submitter_volunteer=$2 AND is_test=$3 AND NOT direct_relation AND NOT COALESCE((form_snapshot->>'confidential')::boolean,false) AND EXISTS (SELECT 1 FROM sahwa_form_definitions f WHERE f.id=sahwa_form_submissions.form_id AND NOT f.confidential AND f.slug NOT IN ('general-suggestions','complaints','suggestion-to-lead','media-ideas')) RETURNING id", [id, volunteerId, isTest]);
       if (!rows.length) throw new TeamError("الطلب غير موجود.", 404);
     },
     async archiveSubmissionFromInbox(id, revision) {
@@ -352,7 +352,7 @@ export function createPlatformStore(getClient = getSql) {
       if (!roleIds.length) return [];
       return query(
         `SELECT ${SUBMISSION}, v.full_name AS "submitterName", v.university AS "submitterUniversity" FROM sahwa_form_submissions s LEFT JOIN sahwa_volunteers v ON v.id=s.submitter_volunteer
-         WHERE s.is_test=$1 AND s.route_role = ANY($2) AND NOT s.direct_relation AND s.archived_from_inbox_at IS NULL
+         WHERE s.is_test=$1 AND s.media_issue IS NULL AND s.route_role = ANY($2) AND NOT s.direct_relation AND s.archived_from_inbox_at IS NULL
          AND COALESCE((s.form_snapshot->>'confidential')::boolean,false)=false
          AND sahwa_scope_allows($3::jsonb,'forms.review',COALESCE(s.route_university,'*central*'),s.route_sector,
            CASE s.route_role WHEN 'sahwa-lead' THEN 'leadership' WHEN 'media-lead' THEN 'media' WHEN 'university-youth-lead' THEN 'university-team' WHEN 'university-women-lead' THEN 'university-team' ELSE replace(s.route_role,'-lead','') END)
@@ -367,7 +367,7 @@ export function createPlatformStore(getClient = getSql) {
         LEFT JOIN sahwa_volunteers v ON v.id=s.submitter_volunteer
         WHERE s.is_test=$1 AND NOT s.direct_relation AND s.archived_from_inbox_at IS NULL
         AND NOT f.confidential AND NOT COALESCE((s.form_snapshot->>'confidential')::boolean,false)
-        AND f.slug NOT IN ('general-suggestions','complaints','suggestion-to-lead')
+        AND f.slug NOT IN ('general-suggestions','complaints','suggestion-to-lead','media-ideas')
         AND EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(s.route_targets,jsonb_build_array(jsonb_build_object('roleId',s.route_role,'university',s.route_university,'sector',s.route_sector)))) t
           WHERE ((t->>'personId'=$2::text AND (t->>'university' IS NULL OR t->>'university'=$4::text) AND (t->>'sector' IS NULL OR t->>'sector'=$5::text)) OR EXISTS (SELECT 1 FROM jsonb_array_elements($3::jsonb) a
             WHERE a->>'roleId'=t->>'roleId' AND (t->>'university' IS NULL OR COALESCE(a->>'university',$4::text)=t->>'university')

@@ -6,7 +6,7 @@ import {formVisibleTo,mayReview,routeTargets,validateTargets} from "../server/pl
 const actor=(role,university="استنيا",sector="youth")=>{const a={kind:"account",status:"نشط",volunteerId:randomUUID(),university,sector,assignments:role?[{roleId:role,university:role.startsWith("university-")||role==="internal-activities-lead"?university:null,sector}]:[],grants:[]};a.permissions=buildPermissions(a);return a;};
 test("form audience combines sector and real role; recipients independent from administrator",()=>{
  const media=actor("media-member"),lead=actor("sahwa-lead"),campus=actor("university-youth-lead");
- const form={active:true,slug:"media-ideas",audience:{scope:"central",sectors:["youth","women"],roles:["media-member","media-lead"]}};
+ const form={active:true,slug:"custom-media-form",audience:{scope:"central",sectors:["youth","women"],roles:["media-member","media-lead"]}};
  assert.equal(formVisibleTo(form,media),true);assert.equal(formVisibleTo(form,campus),false);
  const submission={routeTargets:[{personId:media.volunteerId}]};assert.equal(mayReview(media,submission),true);assert.equal(mayReview(lead,submission),false);
  assert.equal(mayReview(media,{...submission,formSlug:"complaints"}),false);
