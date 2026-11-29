@@ -249,6 +249,10 @@ export function communityData(actor, posts, events, today) {
   };
 }
 
+// General administrators already have the unified audit log.
+export function mayOpenRelationsHistory(actor) {
+  return !isGlobalAdmin(actor) && canAny(actor,"relations.manage") && canAny(actor,"relations.view") && canAny(actor,"relations.open");
+}
 export function workspaceData(actor) {
   const tools = [];
   const add = (permission, id, title, href, page = permission) => {
@@ -258,7 +262,7 @@ export function workspaceData(actor) {
   add("events.view", "events", "سجل الفعاليات", "/team/events", "events.open");
   if ((canAny(actor, "relations.view") || canAny(actor, "relations.create")) && canAny(actor, "relations.open"))
     tools.push({ id: "relations", title: "سجل العلاقات", href: "/team/relations" });
-  if (canAny(actor, "relations.manage") && canAny(actor, "relations.view") && canAny(actor, "relations.open"))
+  if (mayOpenRelationsHistory(actor))
     tools.push({ id: "relations-history", title: "سجل تغييرات العلاقات", href: "/team/relations/history" });
   add("forms.manage", "forms", "إدارة النماذج", "/team/forms/manage");
   add("forms.review", "inbox", "الطلبات الواردة", "/team/forms/inbox", "inbox.open");

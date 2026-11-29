@@ -1,7 +1,7 @@
 import { recordVersion, validateEvent, TeamError } from "./team-data.js";
 import { json, readInput, errorResponse } from "./http.js";
 import { requireActor, forbidden } from "./platform/session.js";
-import { can, canAny, denied, isGlobalAdmin, eventTarget, operationScopes, scopeMatches, scopesFor, volunteerTargets } from "./platform/access.js";
+import { can, canAny, denied, eventTarget, operationScopes, scopeMatches, scopesFor, volunteerTargets } from "./platform/access.js";
 import { todayInIstanbul } from "../shared/team-options.js";
 import { CENTRAL, sectorForGender } from "../shared/platform-roles.js";
 
@@ -64,10 +64,6 @@ function progressValue(value) {
   return value;
 }
 
-function activityHistory(actor, scope) {
-  if(isGlobalAdmin(actor)) return true;
-  return Boolean(scope && ["central-activities","internal-activities","university-team"].includes(scope.team) && actor.assignments.some(a=>a.roleId==="central-activities-lead" && a.sector===scope.sector) && can(actor,"events.manage",scope));
-}
 function eventSnapshot(e){if(!e)return null;const {title,eventDate,responsibleId,attendance,notes,progress,audience,university,sector,team}=e;return {title,eventDate,responsibleId,attendance,notes,progress,audience,university,sector,team};}
 export function createEventsHandler(store, platformStore) {
   return async (request) => {
@@ -77,17 +73,13 @@ export function createEventsHandler(store, platformStore) {
       const options = operationScopes(actor, "events.create");
       const present = (e) => ({ ...e, canEdit: editable(actor, e), canDelete: deletable(actor, e), canPublish: can(actor, "events.publish", eventTarget(e)) || (isLegacyUntagged(e) && hasWideEventRight(actor, "events.publish", e)) });
       if (request.method === "GET") {
-        const canHistory=isGlobalAdmin(actor)||actor.assignments.some(a=>a.roleId==="central-activities-lead"&&canAny(actor,"events.manage"));
-        if(new URL(request.url).searchParams.get("view")==="history"){
-          if(!canHistory)throw forbidden();
-          const history=(await platformStore.domainHistory(isTest,"event")).filter(h=>activityHistory(actor,h.details.scope)).slice(0,200);
-          return json({history});
-        }
+        // Standalone event history is postponed; mutations still write the central audit log.
+        if (new URL(request.url).searchParams.get("view")==="history") throw forbidden();
         if (!canAny(actor, "events.view") && !options.length) throw forbidden();
         const events = canAny(actor, "events.view") ? await store.listEvents(isTest, actor.permissions) : [];
         const editTargets = events.filter((e) => editable(actor, e)).map(eventTarget);
         const volunteers = options.length || editTargets.length ? await responsibleOptions(platformStore, actor, [...options, ...editTargets]) : [];
-        return json({ events: events.map(present), volunteers, scopes: options.map((s) => ({ ...s, canPublish: can(actor, "events.publish", eventTarget(s)) })), canCreate: options.length > 0, canHistory });
+        return json({ events: events.map(present), volunteers, scopes: options.map((s) => ({ ...s, canPublish: can(actor, "events.publish", eventTarget(s)) })), canCreate: options.length > 0 });
       }
       if (!["POST", "PUT", "DELETE"].includes(request.method)) return json({ error: "طلب غير متاح." }, 405);
       const input = await readInput(request);

@@ -1,4 +1,5 @@
-import { can, canAny, denied, isGlobalAdmin, scopesFor } from "./platform/access.js";
+import { can, canAny, denied, scopesFor } from "./platform/access.js";
+import { mayOpenRelationsHistory } from "./platform/service.js";
 import { forbidden, requireActor } from "./platform/session.js";
 import { errorResponse, json, readInput } from "./http.js";
 import { TeamError, recordVersion, text } from "./team-data.js";
@@ -41,8 +42,8 @@ export function createRelationsHandler(teamStore, platformStore) {
       const teamMembers = assignments.filter(a => roleById(a.roleId)?.category === "relations");
       if (request.method === "GET") {
         if (new URL(request.url).searchParams.get("view") === "history") {
-          if (!canAny(actor,"relations.manage")) throw forbidden();
-          const history = (await platformStore.domainHistory(actor.isTest,"relation")).filter(h=>h.details.scope ? can(actor,"relations.manage",h.details.scope) && can(actor,"relations.view",h.details.scope) : isGlobalAdmin(actor)).slice(0,200);
+          if (!mayOpenRelationsHistory(actor)) throw forbidden();
+          const history = (await platformStore.domainHistory(actor.isTest,"relation")).filter(h=>h.details.scope && can(actor,"relations.manage",h.details.scope) && can(actor,"relations.view",h.details.scope)).slice(0,200);
           return json({history});
         }
         const places = new Set([CENTRAL, ...UNIVERSITIES, ...teamMembers.map(a=>a.university), ...scopesFor(actor,"relations.create").map(s=>s.university)]);
@@ -54,7 +55,7 @@ export function createRelationsHandler(teamStore, platformStore) {
           if(!view) return [];
           const {access,contributorId,...safe}=r;
           return [{...safe,...abilities,...(abilities.canAssign?{access:access||{}}:{})}];
-        }),scopes,members:members.filter(a=>names.has(a.volunteerId)).map(a=>({id:a.volunteerId,name:names.get(a.volunteerId),university:a.university})),canHistory:canAny(actor,"relations.manage")});
+        }),scopes,members:members.filter(a=>names.has(a.volunteerId)).map(a=>({id:a.volunteerId,name:names.get(a.volunteerId),university:a.university})),canHistory:mayOpenRelationsHistory(actor)});
       }
       if (!["POST","PUT","DELETE"].includes(request.method)) return json({error:"طلب غير متاح."},405);
       const input=await readInput(request);

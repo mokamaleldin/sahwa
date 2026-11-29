@@ -755,9 +755,13 @@ test("relation access is per record, with independent view edit delete and scope
  assert.ok(history.some(h=>h.action==="relation.edit"&&h.details.before.details.name==="مؤسسة أولى"&&h.details.after.details.name==="اسم معدل"));
  assert.equal((await (await relations(req("relations?view=history","GET",undefined,campus.cookie))).json()).history.length,0);
  assert.equal((await relations(req("relations?view=history","GET",undefined,peer.cookie))).status,403);
+ const owner=cookieOf(await handlers().auth(req("auth","POST",{identifier:sharedEmail,password:sharedPassword})));
+ const general=await member("مسؤول صحوة",{roles:[{roleId:"sahwa-lead"}]});
+ for(const cookie of [owner,general.cookie]) assert.equal((await relations(req("relations?view=history","GET",undefined,cookie))).status,403);
+ assert.ok((await platform.auditLog(false)).some(h=>h.action==="relation.edit"&&h.details.after.details.name==="اسم معدل"));
 });
 
-test("activity history exposes only the relevant sector and records before and after", async()=>{
+test("event changes remain in the central audit log without a separate history endpoint", async()=>{
  const {events}=handlers();
  const lead=await member("مسؤول الجامعة",{roles:[{roleId:"university-youth-lead",university:"استنيا",sector:"youth"}]});
  const central=await member("مسؤول الأنشطة",{roles:[{roleId:"central-activities-lead",sector:"youth"}]});
@@ -766,8 +770,9 @@ test("activity history exposes only the relevant sector and records before and a
  assert.equal(created.status,201);
  const {event}=await created.json();
  assert.equal((await events(req("events","PUT",{id:event.id,revision:event.revision,event:{title:"لقاء معدل"}},lead.cookie))).status,200);
- const history=(await (await events(req("events?view=history","GET",undefined,central.cookie))).json()).history;
+ const history=await platform.auditLog(false);
  assert.ok(history.some(h=>h.action==="event.edit"&&h.details.before.title==="لقاء أول"&&h.details.after.title==="لقاء معدل"));
- assert.equal((await (await events(req("events?view=history","GET",undefined,women.cookie))).json()).history.length,0);
+ const owner=cookieOf(await handlers().auth(req("auth","POST",{identifier:sharedEmail,password:sharedPassword})));
+ for(const cookie of [central.cookie,women.cookie,owner]) assert.equal((await events(req("events?view=history","GET",undefined,cookie))).status,403);
  assert.equal((await events(req("events?view=history","GET",undefined,lead.cookie))).status,403);
 });

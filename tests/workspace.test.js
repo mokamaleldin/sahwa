@@ -8,7 +8,7 @@ const campusLead = ["volunteers", "events", "publish", "studio"];
 const activityLead = [...campusLead, "inbox"];
 const relationsLead = ["volunteers", "relations", "relations-history", "inbox", "studio", "events"];
 const expected = {
-  "sahwa-lead": [...activityLead, "forms", "relations", "relations-history", "audit"],
+  "sahwa-lead": [...activityLead, "forms", "relations", "audit"],
   "women-sector-lead": activityLead, "university-youth-lead": activityLead, "university-women-lead": activityLead,
   "internal-activities-lead": activityLead, "central-activities-lead": activityLead,
   "internal-activities-member": ["events"], "central-activities-member": ["events"],
@@ -76,12 +76,18 @@ test("community keeps confirmed completions in the seven Istanbul calendar days 
 });
 
 test("relation managers get a separate workspace history page directly after the ledger",()=>{
-  for (const id of ["central-relations-lead","university-relations-lead","sahwa-lead"]) {
+  for (const id of ["central-relations-lead","university-relations-lead"]) {
     const actor=member(PLATFORM_ROLES.find(r=>r.id===id),"نشط");
     const tools=workspaceData(actor);
     const index=tools.findIndex(t=>t.id==="relations");
     assert.ok(index>=0);
     assert.equal(tools[index+1]?.href,"/team/relations/history");
+  }
+  const owner={kind:"owner",assignments:[],grants:[]};owner.permissions=buildPermissions(owner);
+  const general=member(PLATFORM_ROLES.find(r=>r.id==="sahwa-lead"),"نشط");
+  for(const actor of [owner,general]){
+    const ids=workspaceData(actor).map(t=>t.id);
+    assert.ok(ids.includes("audit")&&ids.includes("relations")&&!ids.includes("relations-history"));
   }
   const peer=member(PLATFORM_ROLES.find(r=>r.id==="central-relations-member"),"نشط");
   assert.ok(!workspaceData(peer).some(t=>t.id==="relations-history"));
