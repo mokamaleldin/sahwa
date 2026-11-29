@@ -311,3 +311,13 @@
 .dialog-tabs button:hover { color:var(--brand-primary); background:#75202606; }
 .dialog-tabs button[aria-selected="true"] { color:var(--brand-primary); font-weight:600; border-bottom-color:var(--brand-primary); background:#7520260a; }
 @media (max-width: 640px) { .dialog-tabs { padding-inline:16px; } }
+
+/* Global administrator team overview: stable groups, not concatenated scope labels. */
+.volunteer-overview { padding:16px; border:1px solid var(--line); border-radius:16px; background:#fff8; }
+.volunteer-overview-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:8px; }
+.volunteer-overview-row button { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:58px; padding:12px; border:1px solid var(--line); border-radius:12px; text-align:right; color:var(--brand-primary); background:transparent; }
+.volunteer-overview-row button strong { font-size:18px; font-variant-numeric:tabular-nums; }
+.volunteer-overview-row button[aria-pressed="true"] { color:#fff; background:var(--brand-primary); border-color:var(--brand-primary); }
+.volunteer-overview-row button:focus-visible { outline:2px solid var(--brand-primary); outline-offset:3px; }
+.volunteer-overview-heading { margin:16px 0 8px; font-size:15px; color:var(--brand-primary); }
+@media(max-width:480px){.volunteer-overview{padding:10px}.volunteer-overview-row{grid-template-columns:repeat(2,minmax(0,1fr))}.volunteer-overview-row button{font-size:12px;padding:9px;min-height:54px}}
