@@ -16,8 +16,9 @@ export function createMediaHandler(teamStore,platformStore,mediaStore){
    if(request.method==="GET"){
     const params=new URL(request.url).searchParams,id=params.get("id");
     if(params.get("view")==="history"){if(!access.manage)throw forbidden();return json({history:await mediaStore.history(actor)});}
-    if(id){if(!UUID.test(id))throw new TeamError("معرف القضية غير صحيح.");const row=await mediaStore.one(actor,id);const issue=row&&presentIssue(actor,row);if(!issue)throw new TeamError("القضية غير موجودة.",404);return json({issue});}
-    const issues=(await mediaStore.list(actor)).map(row=>presentIssue(actor,row)).filter(Boolean).map(({attachment,comments,history,legacyResponse,legacyStatus,sources,angle,guidance,finalLink,...summary})=>({...summary,commentCount:comments.length}));
+    if(id){if(!UUID.test(id))throw new TeamError("معرف القضية غير صحيح.");const row=await mediaStore.one(actor,id);const issue=row&&presentIssue(actor,{...row,supporterNames:await mediaStore.supporterNames(actor,row.data.likes)});if(!issue)throw new TeamError("القضية غير موجودة.",404);return json({issue});}
+    const rows=await mediaStore.list(actor);const supporterNames=await mediaStore.supporterNames(actor,[...new Set(rows.flatMap(row=>row.data.likes))]);
+    const issues=rows.map(row=>presentIssue(actor,{...row,supporterNames})).filter(Boolean).map(({attachment,comments,history,legacyResponse,legacyStatus,sources,angle,guidance,finalLink,...summary})=>({...summary,commentCount:comments.length}));
     return json({issues,access:{...access,manage:access.manage&&!actor.preview},stages:MEDIA_STAGES,types:MEDIA_TYPES,fields:MEDIA_FIELDS,transitions:MEDIA_TRANSITIONS,people:access.manage?await eligible():[]});
    }
    if(request.method!=="POST"||!access.participate)throw forbidden();

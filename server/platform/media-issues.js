@@ -3,9 +3,10 @@ import { TeamError, UUID } from "../team-data.js";
 import { validateAttachment } from "./attachments.js";
 import { mediaIssueAccess } from "./access.js";
 export const MEDIA_TITLE="بنك القضايا والأفكار الإعلامية";
-export const MEDIA_STAGES={new:"جديد",reviewing:"قيد المراجعة",approved:"معتمد",working:"قيد العمل",postponed:"مؤجل",published:"تم النشر"};
-export const MEDIA_TYPES=["ريلز","مقال","تصميم"];
-export const MEDIA_FIELDS=[{id:"title",label:"عنوان القضية أو الظاهرة",type:"short_text",required:true},{id:"details",label:"وصف المشكلة",type:"long_text",required:true},{id:"category",label:"تصنيف القضية",type:"short_text",required:true},{id:"angle",label:"زاوية المعالجة الإعلامية المقترحة",type:"long_text",required:false},{id:"sources",label:"المصادر والروابط",type:"long_text",required:false},{id:"attachment",label:"الصور والمرفقات",type:"file",required:false},{id:"kind",label:"شكل المحتوى المقترح",type:"select",options:MEDIA_TYPES,required:false}];
+export const MEDIA_STAGES={new:"جديد",reviewing:"قيد المراجعة",approved:"معتمد",working:"قيد العمل",published:"تم النشر",postponed:"مؤجل",rejected:"مرفوض"};
+export const MEDIA_TYPES=["ريلز","فيديو","مقال","تصميم"];
+export const MEDIA_CATEGORIES=["قضية إعلامية","ظاهرة مجتمعية","إشكال مجتمعي","رأي عام","جريمة","توعية فكرية","وعي إعلامي","أخرى"];
+export const MEDIA_FIELDS=[{id:"category",label:"تصنيف القضية",type:"select",options:MEDIA_CATEGORIES,required:true},{id:"title",label:"عنوان القضية أو الظاهرة",type:"short_text",required:true},{id:"details",label:"وصف المشكلة",type:"long_text",required:true},{id:"angle",label:"زاوية المعالجة الإعلامية المقترحة",type:"long_text",required:false},{id:"sources",label:"المصادر والروابط",type:"long_text",required:false},{id:"attachment",label:"الصور والمرفقات",type:"file",required:false},{id:"kind",label:"شكل المحتوى المقترح",type:"select",options:MEDIA_TYPES,required:false}];
 const fail=(message,status=400)=>{throw new TeamError(message,status);};
 const forbid=()=>fail("لا تملك صلاحية لهذا الإجراء.",403);
 function text(raw,label,max,required=false){if(raw!=null&&typeof raw!=="string")fail("راجع "+label+".");const v=(raw||"").trim();if(v.length>max||required&&!v||/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(v))fail("راجع "+label+".");return v;}
@@ -17,19 +18,22 @@ const log=(data,actor,action,message="")=>data.history.push({id:randomUUID(),act
 export function newMediaIssue(actor,input){
  if(!mediaIssueAccess(actor).participate)forbid();
  const a={title:text(input.title,"عنوان القضية",160,true),details:text(input.details,"وصف المشكلة",3000,true),category:text(input.category,"تصنيف القضية",100,true),angle:text(input.angle,"زاوية المعالجة",3000),sources:text(input.sources,"المصادر",3000),attachment:validateAttachment(input.attachment),kind:contentType(input.kind)};
- const data={stage:"new",category:a.category,author:stamp(actor),legacy:false,archived:false,likes:[],comments:[],history:[],assigneeId:null,targetDate:"",productionType:"",finalLink:"",guidance:""};
+ if(!MEDIA_CATEGORIES.includes(a.category))fail("اختر تصنيف القضية من القائمة.");
+ const data={stage:"new",category:a.category,author:stamp(actor),legacy:false,archived:false,likes:[],likeNames:{},comments:[],history:[],assigneeId:null,targetDate:"",productionType:"",finalLink:"",guidance:""};
  log(data,actor,"create");return {answers:a,data};
 }
 export function canSeeIssue(actor,row){
  const access=mediaIssueAccess(actor);
  return access.view&&!row.data.archived&&(!row.data.legacy||access.manage||Boolean(actor.volunteerId&&actor.volunteerId===row.submitterId));
 }
+export function ownsIssue(actor,row){return Boolean(row.data.author?.accountId?row.data.author.accountId===actor.accountId:actor.volunteerId&&row.submitterId===actor.volunteerId);}
+export function canDeleteOwnIssue(actor,row){return ownsIssue(actor,row)&&["new","reviewing","postponed","rejected"].includes(row.data.stage);}
 export function presentIssue(actor,row){
  if(!canSeeIssue(actor,row))return null;
  const a=row.answers,d=row.data,access=mediaIssueAccess(actor);
- return {id:row.id,revision:row.revision,createdAt:row.createdAt,author:d.author?.name||row.submitterName||"عضو سابق",title:a.title||"قضية سابقة",details:a.details||"",category:d.category||a.category||"غير مصنف",angle:a.angle||"",sources:a.sources||a.link||"",attachment:a.attachment||null,kind:a.kind||"",stage:d.stage,legacy:Boolean(d.legacy),legacyStatus:access.manage?d.legacyStatus:undefined,legacyResponse:access.manage?d.legacyResponse:undefined,likeCount:d.likes.length,liked:d.likes.includes(actor.accountId),comments:d.comments.map(({id,actor,message,at})=>({id,actor,message,at})),assigneeId:d.assigneeId||null,assigneeName:d.assigneeName||"",targetDate:d.targetDate||"",productionType:d.productionType||"",finalLink:d.finalLink||"",guidance:d.guidance||"",history:access.manage?d.history:undefined};
+ return {id:row.id,revision:row.revision,createdAt:row.createdAt,author:d.author?.name||row.submitterName||"عضو سابق",canDeleteOwn:access.participate&&canDeleteOwnIssue(actor,row),title:a.title||"قضية سابقة",details:a.details||"",category:d.category||a.category||"غير مصنف",angle:a.angle||"",sources:a.sources||a.link||"",attachment:a.attachment||null,kind:a.kind||"",stage:d.stage,legacy:Boolean(d.legacy),legacyStatus:access.manage?d.legacyStatus:undefined,legacyResponse:access.manage?d.legacyResponse:undefined,likeCount:d.likes.length,liked:d.likes.includes(actor.accountId),supporters:d.likes.map(id=>row.supporterNames?.[id]||d.likeNames?.[id]||"عضو سابق"),comments:d.comments.map(c=>({id:c.id,actor:c.actor,message:c.message,at:c.at,canDelete:access.participate&&c.accountId===actor.accountId})),assigneeId:d.assigneeId||null,assigneeName:d.assigneeName||"",targetDate:d.targetDate||"",productionType:d.productionType||"",finalLink:d.finalLink||"",guidance:d.guidance||"",history:access.manage?d.history:undefined};
 }
-export const MEDIA_TRANSITIONS={new:["reviewing","approved","postponed"],reviewing:["new","approved","postponed"],approved:["working","reviewing","postponed"],working:["approved","published","postponed"],postponed:["reviewing","approved","new"],published:["working"]};
+export const MEDIA_TRANSITIONS={new:["reviewing","approved","postponed","rejected"],reviewing:["new","approved","postponed","rejected"],approved:["working","reviewing","postponed","rejected"],working:["approved","published","postponed","rejected"],postponed:["reviewing","approved","new","rejected"],rejected:["reviewing","new"],published:["working"]};
 export function changeMediaIssue(actor,row,input,eligible=[]){
  const access=mediaIssueAccess(actor);
  if(!canSeeIssue(actor,row)||!access.participate)forbid();
@@ -39,6 +43,7 @@ export function changeMediaIssue(actor,row,input,eligible=[]){
   if(typeof input.liked!=="boolean")fail("طلب غير صحيح.");
   const liked=d.likes.includes(actor.accountId);if(liked===input.liked)return {data:d,permission,details,unchanged:true};
   d.likes=input.liked?[...d.likes,actor.accountId]:d.likes.filter(x=>x!==actor.accountId);
+  d.likeNames={...(d.likeNames||{})};if(input.liked)d.likeNames[actor.accountId]=actor.fullName;else delete d.likeNames[actor.accountId];
   log(d,actor,input.liked?"like":"unlike");
  }else if(action==="comment"){
   const message=text(input.message,"المناقشة",2000,true);
@@ -46,6 +51,10 @@ export function changeMediaIssue(actor,row,input,eligible=[]){
   const old=d.comments.find(c=>c.id===input.commentId);
   if(old){if(old.accountId!==actor.accountId||old.message!==message)fail("معرف النقاش مكرر.",409);return {data:d,permission,details,unchanged:true};}
   d.comments.push({id:input.commentId,actor:actor.fullName,accountId:actor.accountId,message,at:new Date().toISOString()});log(d,actor,"comment");
+ }else if(action==="delete-own"){
+  if(!canDeleteOwnIssue(actor,row))forbid();d.archived=true;log(d,actor,"delete-own","حذف صاحب القضية");
+ }else if(action==="delete-comment"){
+  const c=d.comments.find(c=>c.id===input.commentId);if(!c||c.accountId!==actor.accountId)forbid();d.comments=d.comments.filter(c=>c.id!==input.commentId);log(d,actor,"delete-comment");details.commentId=c.id;
  }else{
   if(!access.manage)forbid();permission="media.issues.manage";
   if(action==="share"){

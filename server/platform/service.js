@@ -279,6 +279,13 @@ export function workspaceData(actor) {
   }
   if (canAny(actor, "audit.view") || canAny(actor, "settings.manage"))
     tools.push({ id: "audit", title: "سجل التغييرات", href: "/team/admin" });
+  if(!isGlobalAdmin(actor)&&mediaIssueAccess(actor).view){
+    const bank=tools.find(t=>t.id==="media-issues"),events=tools.find(t=>t.id==="events");
+    const ordered=tools.filter(t=>!["media-issues","events"].includes(t.id));
+    if(bank)ordered.splice(ordered.findIndex(t=>t.id==="volunteers")+1,0,bank);
+    if(events)ordered.push(events);
+    return ordered;
+  }
   return tools;
 }
 
