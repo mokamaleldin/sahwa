@@ -11,13 +11,13 @@ export function createMediaStore(getClient=getSql){
  const params=a=>[a.isTest,JSON.stringify(a.permissions),a.volunteerId||null];
  return {
   async list(actor){
-   return query(`SELECT ${select} FROM sahwa_form_submissions s JOIN sahwa_form_definitions f ON f.id=s.form_id LEFT JOIN sahwa_volunteers v ON v.id=s.submitter_volunteer WHERE s.is_test=$1 AND f.slug='media-ideas' AND s.media_issue IS NOT NULL AND ${scope} AND ${visible} ORDER BY s.created_at DESC`,params(actor));
+   return query(`SELECT ${select} FROM sahwa_form_submissions s JOIN sahwa_form_definitions f ON f.id=s.form_id LEFT JOIN sahwa_volunteers v ON v.id=s.submitter_volunteer WHERE s.is_test=$1 AND f.slug='media-ideas' AND NOT f.confidential AND NOT COALESCE((s.form_snapshot->>'confidential')::boolean,false) AND s.media_issue IS NOT NULL AND ${scope} AND ${visible} ORDER BY s.created_at DESC`,params(actor));
   },
   async history(actor){
    return query(`SELECT id,actor,action,details,created_at AS "createdAt" FROM sahwa_audit_log WHERE is_test=$1 AND action LIKE 'media.issue.%' AND sahwa_scope_allows($2::jsonb,'media.issues.manage','*central*',NULL,'media') AND ${scope} ORDER BY created_at DESC LIMIT 200`,[actor.isTest,JSON.stringify(actor.permissions)]);
   },
   async one(actor,id){
-   return (await query(`SELECT ${select} FROM sahwa_form_submissions s JOIN sahwa_form_definitions f ON f.id=s.form_id LEFT JOIN sahwa_volunteers v ON v.id=s.submitter_volunteer WHERE s.is_test=$1 AND f.slug='media-ideas' AND s.media_issue IS NOT NULL AND ${scope} AND ${visible} AND s.id=$4`,[...params(actor),id]))[0]||null;
+   return (await query(`SELECT ${select} FROM sahwa_form_submissions s JOIN sahwa_form_definitions f ON f.id=s.form_id LEFT JOIN sahwa_volunteers v ON v.id=s.submitter_volunteer WHERE s.is_test=$1 AND f.slug='media-ideas' AND NOT f.confidential AND NOT COALESCE((s.form_snapshot->>'confidential')::boolean,false) AND s.media_issue IS NOT NULL AND ${scope} AND ${visible} AND s.id=$4`,[...params(actor),id]))[0]||null;
   },
   async create(actor,id,answers,data){
    const rows=await query(`WITH changed AS (
@@ -33,7 +33,7 @@ export function createMediaStore(getClient=getSql){
   async update(actor,id,revision,{data,permission,details},action){
    const rows=await query(`WITH changed AS (
       UPDATE sahwa_form_submissions s SET media_issue=$6::jsonb,revision=revision+1,updated_at=now()
-      FROM sahwa_form_definitions f WHERE s.form_id=f.id AND f.slug='media-ideas' AND s.is_test=$1 AND ${scope} AND ${visible}
+      FROM sahwa_form_definitions f WHERE s.form_id=f.id AND f.slug='media-ideas' AND NOT f.confidential AND NOT COALESCE((s.form_snapshot->>'confidential')::boolean,false) AND s.is_test=$1 AND ${scope} AND ${visible}
        AND s.id=$4 AND s.revision=$5 AND sahwa_scope_allows($2::jsonb,$7,'*central*',NULL,'media') AND sahwa_scope_allows($2::jsonb,'media.issues.participate','*central*',NULL,'media') RETURNING s.id
     ), logged AS (INSERT INTO sahwa_audit_log(id,actor,actor_volunteer,action,details,is_test)
       SELECT $8,$9,$3,$10,$11::jsonb,$1 FROM changed RETURNING id)

@@ -58,8 +58,8 @@ export function changeMediaIssue(actor,row,input,eligible=[]){
    if(!Object.hasOwn(MEDIA_STAGES,stage)||stage!==d.stage&&!MEDIA_TRANSITIONS[d.stage]?.includes(stage))fail("الانتقال بين الحالتين غير مسموح.");
    if(Object.hasOwn(input,"assigneeId")){
     if(input.assigneeId!==null&&input.assigneeId!==""){
-     const p=eligible.find(p=>p.id===input.assigneeId);if(!p)fail("اختر عضوًا نشطًا من فريق الإعلام.");
-     d.assigneeId=p.id;d.assigneeName=p.name;
+     const p=eligible.find(p=>p.id===input.assigneeId);if(!p&&d.assigneeId!==input.assigneeId)fail("اختر عضوًا نشطًا من فريق الإعلام.");
+     if(p){d.assigneeId=p.id;d.assigneeName=p.name;}
     }else{d.assigneeId=null;d.assigneeName="";}
    }
    if(Object.hasOwn(input,"targetDate"))d.targetDate=date(input.targetDate);

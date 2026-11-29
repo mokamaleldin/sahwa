@@ -9,7 +9,7 @@ type HistoryRow={id:string;actor:string;action:string;message?:string;at?:string
 type Issue={id:string;revision:number;createdAt:string;author:string;title:string;details:string;category:string;angle?:string;sources?:string;attachment?:unknown;kind:string;stage:string;legacy:boolean;legacyStatus?:string;legacyResponse?:string;likeCount:number;liked:boolean;commentCount?:number;comments?:{id:string;actor:string;message:string;at:string}[];assigneeId:string|null;assigneeName:string;targetDate:string;productionType:string;finalLink?:string;guidance?:string;history?:HistoryRow[]};
 type Data={issues:Issue[];access:{view:boolean;participate:boolean;manage:boolean};stages:Record<string,string>;types:string[];fields:DynamicField[];transitions:Record<string,string[]>;people:{id:string;name:string}[]};
 const api="/api/media-issues";
-const label=(action:string)=>({create:"طرح قضية",like:"تأييد",unlike:"إلغاء التأييد",comment:"نقاش",manage:"تحديث القضية",share:"إتاحة للفريق",archive:"حذف من البنك"}[action.split(".").at(-1)||""]||action);
+const label=(action:string)=>(({create:"طرح قضية",like:"تأييد",unlike:"إلغاء التأييد",comment:"نقاش",manage:"تحديث القضية",share:"إتاحة للفريق",archive:"حذف من البنك"} as Record<string,string>)[action.split(".").at(-1)||""]||action);
 const displayDate=(v?:string)=>v?new Date(v).toLocaleDateString("ar-EG"):"";
 const displayTime=(v?:string)=>v?new Date(v).toLocaleString("ar-EG"):"";
 function CreateIssue({fields,onClose,onSaved}:{fields:DynamicField[];onClose:()=>void;onSaved:()=>void}){
