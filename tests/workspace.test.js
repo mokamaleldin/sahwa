@@ -8,13 +8,13 @@ const campusLead = ["volunteers", "events", "publish", "studio"];
 const activityLead = [...campusLead, "inbox"];
 const relationsLead = ["volunteers", "relations", "relations-history", "inbox", "studio", "events"];
 const expected = {
-  "sahwa-lead": ["volunteers","events","relations","finance","forms","audit"],
+  "sahwa-lead": ["volunteers","events","relations","finance","media-issues","forms","audit"],
   "women-sector-lead": activityLead, "university-youth-lead": activityLead, "university-women-lead": activityLead,
   "internal-activities-lead": activityLead, "central-activities-lead": activityLead,
   "internal-activities-member": ["events"], "central-activities-member": ["events"],
   "university-relations-lead": relationsLead, "central-relations-lead": relationsLead,
   "university-relations-member": ["relations", "events"], "central-relations-member": ["relations", "events"],
-  "media-lead": ["volunteers", "inbox", "studio", "events"], "media-member": ["events"],
+  "media-lead": ["volunteers", "inbox", "studio", "events","media-issues"], "media-member": ["events","media-issues"],
   "finance-lead": ["finance","finance-requests","finance-ledger","finance-permissions"], "archive-lead": ["events"], "review-lead": ["events"], "review-member": ["events"],
   "university-volunteer": ["events"], "central-volunteer": ["events"],
 };
@@ -44,12 +44,12 @@ for (const role of PLATFORM_ROLES) {
 test("page access, record access, explicit delegation and denial remain independent", () => {
   const role = PLATFORM_ROLES.find((r) => r.id === "media-member");
   const actor = member(role,"نشط",[{id:"studio",permission:"studio.use",effect:"allow"},{id:"events",permission:"events.open",effect:"allow"}]);
-  assert.deepEqual(workspaceData(actor).map((t) => t.id),["events","studio"]);
+  assert.deepEqual(workspaceData(actor).map((t) => t.id),["events","media-issues","studio"]);
   assert.equal(can(actor,"events.open"), true);
   assert.equal(can(actor,"events.view"), true);
   actor.grants.push({id:"stop",permission:"studio.use",effect:"deny"});
   actor.permissions = buildPermissions(actor);
-  assert.deepEqual(workspaceData(actor).map((t) => t.id),["events"]);
+  assert.deepEqual(workspaceData(actor).map((t) => t.id),["events","media-issues"]);
 });
 
 test("sahwa-lead workspace places audit/settings after studio, uses standalone forms route, and omits create-relation", () => {

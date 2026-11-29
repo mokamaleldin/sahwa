@@ -1,7 +1,7 @@
 import { roleById } from "../../shared/platform-roles.js";
 import { denied } from "./access.js";
 import { TeamError, UUID } from "../team-data.js";
-export const retired = form => form?.confidential || ["general-suggestions","complaints","suggestion-to-lead"].includes(form?.slug);
+export const retired = form => form?.confidential || ["general-suggestions","complaints","suggestion-to-lead","media-ideas"].includes(form?.slug);
 const active = a=>a.kind==="account" && a.status==="نشط";
 export function formVisibleTo(form,actor) {
   if(retired(form)||!form.active||actor.kind!=="account")return false;

@@ -10,7 +10,7 @@ import {
   sectorForGender,
   teamKeys,
 } from "../../shared/platform-roles.js";
-import { can, canAny, scopesFor, volunteerTargets, assignmentTarget, mayAssignRole, isGlobalAdmin } from "./access.js";
+import { can, canAny, scopesFor, volunteerTargets, assignmentTarget, mayAssignRole, isGlobalAdmin, mediaIssueAccess } from "./access.js";
 
 export function scopeLabel(assignment) {
   const role = roleById(assignment.roleId);
@@ -270,6 +270,7 @@ export function workspaceData(actor) {
     tools.push({id:"finance",title:"المالية",href:"/team/finance"});
     if (!isGlobalAdmin(actor)&&canAny(actor,"finance.operate")) tools.push({id:"finance-requests",title:"الطلبات المالية",href:"/team/finance/requests"},{id:"finance-ledger",title:"السجل المالي",href:"/team/finance/ledger"},{id:"finance-permissions",title:"الصلاحيات المالية",href:"/team/finance/permissions"});
   }
+  if(mediaIssueAccess(actor).view)tools.push({id:"media-issues",title:"بنك القضايا والأفكار الإعلامية",href:"/team/workspace/media-issues"});
   add("forms.manage", "forms", "إدارة النماذج", "/team/forms/manage");
   if (!isGlobalAdmin(actor) && (actor.formInbox ?? (canAny(actor,"forms.review") && canAny(actor,"inbox.open")))) tools.push({id:"inbox",title:"الطلبات الواردة",href:"/team/forms/inbox"});
   if (!isGlobalAdmin(actor)) {
