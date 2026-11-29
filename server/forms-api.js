@@ -196,7 +196,18 @@ export function createFormsHandler(teamStore, platformStore) {
         if (!submission || submission.isTest !== actor.isTest || !mayReview(actor, submission)) throw forbidden();
         if (!Object.hasOwn(STATUSES, input.status)) throw new TeamError("اختر حالة صحيحة.");
         const response = typeof input.response === "string" ? input.response.trim().slice(0, 1000) : "";
-        await platformStore.respond(submission.id, Number(input.revision), input.status, response, actor.fullName);
+        let audit = null;
+        if (submission.status !== input.status && [submission.status,input.status].includes("accepted") && !submission.relationArchivedAt) {
+          const definition = await platformStore.form(submission.formId);
+          if (definition?.slug === "relations-bank" && !definition.confidential) {
+            const snapshot = {details:submission.relationRecord || submission.answers,ownerId:submission.relationOwner || null,access:submission.relationAccess || {}};
+            const accepted = input.status === "accepted";
+            audit = {actorVolunteer:actor.volunteerId,isTest:actor.isTest,action:accepted?"relation.create":"relation.delete",
+              details:{recordId:submission.id,name:snapshot.details?.name || "",scope:{university:submission.routeUniversity || "*central*",sector:null,team:submission.routeUniversity?"university-relations":"central-relations"},before:accepted?null:snapshot,after:accepted?snapshot:null}};
+          }
+        }
+        if (submission.revision !== Number(input.revision)) throw new TeamError("تم تعديل الطلب. حدّث القائمة.",409,"CONFLICT");
+        await platformStore.respond(submission.id, Number(input.revision), input.status, response, actor.fullName, audit);
         return json({ saved: true });
       }
       if (request.method === "PUT" && input.action === "save-form") {

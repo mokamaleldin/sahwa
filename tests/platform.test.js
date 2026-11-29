@@ -722,3 +722,47 @@ test("campus archival includes locally managed neutral roles but protects unrela
     assert.equal((await team(req("team","DELETE",{id:v.id,revision:row.revision},lead.cookie))).status,403);
   }
 });
+
+test("relation access is per record, with independent view edit delete and scoped history", async()=>{
+ const {relations}=handlers();
+ const lead=await member("مدير علاقات",{roles:[{roleId:"central-relations-lead"}]});
+ const peer=await member("عضو علاقات",{roles:[{roleId:"central-relations-member"}]});
+ const campus=await member("علاقات جامعة",{roles:[{roleId:"university-relations-lead",university:"استنيا"}]});
+ const res=await relations(req("relations","POST",{name:"مؤسسة أولى",kind:"مؤسسة"},lead.cookie));
+ assert.equal(res.status,201);
+ const {id}=await res.json();
+ const rows=async cookie=>(await (await relations(req("relations","GET",undefined,cookie))).json()).records;
+ assert.equal((await rows(peer.cookie)).length,0);
+ let row=(await rows(lead.cookie))[0];
+ const rights=async (revision,access)=>relations(req("relations","PUT",{id,revision,action:"access",access},lead.cookie));
+ assert.equal((await rights(row.revision,{[peer.id]:{view:true}})).status,200);
+ row=(await rows(peer.cookie))[0];assert.equal(row.canEdit,false);assert.equal(row.canDelete,false);
+ assert.equal((await relations(req("relations","PUT",{id,revision:row.revision,name:"محاولة"},peer.cookie))).status,403);
+ assert.equal((await rights(row.revision,{[peer.id]:{view:true,edit:true}})).status,200);
+ row=(await rows(peer.cookie))[0];assert.equal(row.canEdit,true);assert.equal(row.canDelete,false);
+ assert.equal((await relations(req("relations","PUT",{id,revision:row.revision,name:"اسم معدل",kind:"مؤسسة"},peer.cookie))).status,200);
+ row=(await rows(peer.cookie))[0];
+ assert.equal((await relations(req("relations","DELETE",{id,revision:row.revision},peer.cookie))).status,403);
+ assert.equal((await rights(row.revision,{[peer.id]:{view:true,delete:true}})).status,200);
+ row=(await rows(peer.cookie))[0];assert.equal(row.canEdit,false);assert.equal(row.canDelete,true);
+ assert.equal((await relations(req("relations","DELETE",{id,revision:row.revision},peer.cookie))).status,200);
+ const history=(await (await relations(req("relations?view=history","GET",undefined,lead.cookie))).json()).history;
+ assert.ok(history.some(h=>h.action==="relation.edit"&&h.details.before.details.name==="مؤسسة أولى"&&h.details.after.details.name==="اسم معدل"));
+ assert.equal((await (await relations(req("relations?view=history","GET",undefined,campus.cookie))).json()).history.length,0);
+ assert.equal((await relations(req("relations?view=history","GET",undefined,peer.cookie))).status,403);
+});
+
+test("activity history exposes only the relevant sector and records before and after", async()=>{
+ const {events}=handlers();
+ const lead=await member("مسؤول الجامعة",{roles:[{roleId:"university-youth-lead",university:"استنيا",sector:"youth"}]});
+ const central=await member("مسؤول الأنشطة",{roles:[{roleId:"central-activities-lead",sector:"youth"}]});
+ const women=await member("مسؤولة الأنشطة",{gender:"بنت",roles:[{roleId:"central-activities-lead",sector:"women"}]});
+ const created=await events(req("events","POST",{event:{title:"لقاء أول"},scope:{university:"استنيا",sector:"youth",team:"university-team"}},lead.cookie));
+ assert.equal(created.status,201);
+ const {event}=await created.json();
+ assert.equal((await events(req("events","PUT",{id:event.id,revision:event.revision,event:{title:"لقاء معدل"}},lead.cookie))).status,200);
+ const history=(await (await events(req("events?view=history","GET",undefined,central.cookie))).json()).history;
+ assert.ok(history.some(h=>h.action==="event.edit"&&h.details.before.title==="لقاء أول"&&h.details.after.title==="لقاء معدل"));
+ assert.equal((await (await events(req("events?view=history","GET",undefined,women.cookie))).json()).history.length,0);
+ assert.equal((await events(req("events?view=history","GET",undefined,lead.cookie))).status,403);
+});

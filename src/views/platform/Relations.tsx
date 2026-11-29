@@ -14,6 +14,7 @@ import {
   Trash2,
   UserRound,
 } from "lucide-react";
+import DomainHistory from "../../components/Team/DomainHistory";
 import PageHeading from "../../components/shared/PageIdentity";
 import TeamDialog from "../../components/Team/TeamDialog";
 import { teamRequest } from "../../lib/team";
@@ -35,14 +36,17 @@ interface Row {
   canEdit: boolean;
   canDelete?: boolean;
   canAssign: boolean;
+  access?: Record<string,{view:boolean;edit:boolean;delete:boolean}>;
 }
 interface Data {
   records: Row[];
   scopes: string[];
+  canHistory?: boolean;
   members: { id: string; name: string; university: string | null }[];
 }
 
 const central = "*central*";
+const KINDS=["اتحاد","مورد","مؤسسة","جامعة","فرد","شيخ","أخرى"];
 const label = (u: string | null) => (!u || u === central ? "مركزي" : u);
 const safeHref = (link?: string) => (link && /^https?:\/\//i.test(link) ? link : "");
 
@@ -132,7 +136,7 @@ function Editor({
           </label>
           <label className="team-field">
             <span>نوع الجهة <small>يظهر كوسم واضح على البطاقة</small></span>
-            <input name="kind" defaultValue={row?.details.kind} maxLength={120} placeholder="مثال: محاضر وضيف أنشطة، مستشارة أكاديمية، مؤسسة شريكة" />
+            <select name="kind" defaultValue={row?.details.kind || ""}><option value="">غير مصنف</option>{[...new Set([...KINDS,...(row?.details.kind?[row.details.kind]:[])])].map(k=><option key={k}>{k}</option>)}</select>
           </label>
           <label className="team-field">
             <span>تفاصيل العلاقة والمتابعة</span>
@@ -176,6 +180,21 @@ function Editor({
       </form>
     </TeamDialog>
   );
+}
+
+function AccessEditor({row,data,onClose,onSaved}:{row:Row;data:Data;onClose:()=>void;onSaved:()=>void}){
+  const [rights,setRights]=useState(row.access||{});
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  const members=[...new Map(data.members.filter(m=>m.university===row.university).map(m=>[m.id,m])).values()];
+  function toggle(id:string,key:"view"|"edit"|"delete",value:boolean){
+    setRights(prev=>{const current=prev[id]||{view:false,edit:false,delete:false};const next={...current,[key]:value};if(key==="view"&&!value){next.edit=false;next.delete=false;}if(key!=="view"&&value)next.view=true;return {...prev,[id]:next};});
+  }
+  async function save(e:FormEvent){e.preventDefault();setBusy(true);setError("");try{
+    const access=Object.fromEntries(Object.entries(rights).filter(([id,v])=>members.some(m=>m.id===id)&&v.view));
+    await teamRequest({method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:row.id,revision:row.revision,action:"access",access})},"/api/relations");onSaved();
+  }catch(e){setError(e instanceof Error?e.message:"تعذر حفظ الصلاحيات.");setBusy(false);}}
+  return <TeamDialog title="صلاحيات العلاقة" onClose={onClose} busy={busy}><form onSubmit={save}><div className="team-form-body"><p className="platform-muted mb-3">الاطلاع لا يمنح التعديل أو الحذف. صاحب المساهمة والمكلف بالمتابعة يستطيعان الاطلاع ضمن نطاقهما.</p>{members.length===0&&<p>لا يوجد أعضاء نشطون في هذا النطاق.</p>}{members.map(m=><div key={m.id} className="platform-item mb-2"><strong>{m.name}</strong><div className="flex flex-wrap gap-3">{(["view","edit","delete"] as const).map((key,i)=><label key={key} className="platform-check"><input type="checkbox" checked={rights[m.id]?.[key]===true} onChange={e=>toggle(m.id,key,e.target.checked)}/>{["اطلاع","تعديل","حذف"][i]}</label>)}</div></div>)}{error&&<p className="team-error" role="alert">{error}</p>}</div><div className="team-dialog-footer"><button className="team-button" disabled={busy}>حفظ الصلاحيات</button><button type="button" className="team-button team-button-secondary" onClick={onClose}>إلغاء</button></div></form></TeamDialog>;
 }
 
 function RelationDetails({
@@ -326,6 +345,9 @@ export default function Relations({ openNew }: { openNew: boolean }) {
   const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
   const [scopeFilter, setScopeFilter] = useState("all");
+  const [kindFilter,setKindFilter]=useState("");
+  const [history,setHistory]=useState(false);
+  const [accessRow,setAccessRow]=useState<Row|null>(null);
   const [selected, setSelected] = useState<Row | null>(null);
   const [editing, setEditing] = useState<Row | null | undefined>(openNew ? null : undefined);
 
@@ -353,13 +375,14 @@ export default function Relations({ openNew }: { openNew: boolean }) {
     if (!data) return [];
     const q = normalizeSearch(query);
     return data.records.filter((r) => {
+      if (kindFilter && (r.details.kind||"غير مصنف")!==kindFilter) return false;
       if (scopeFilter !== "all" && label(r.university) !== scopeFilter) return false;
       if (!q) return true;
       return normalizeSearch(
         [r.details.name, r.details.kind, r.details.reason, r.ownerName, label(r.university)].join(" "),
       ).includes(q);
     });
-  }, [data, query, scopeFilter]);
+  }, [data, query, scopeFilter,kindFilter]);
 
   return (
     <>
@@ -367,6 +390,8 @@ export default function Relations({ openNew }: { openNew: boolean }) {
         title="سجل العلاقات"
         description="الجهات والشخصيات الشريكة ومتابعة التواصل معها في نطاقك."
       />
+      {data?.canHistory && <div className="platform-tabs mb-4"><button type="button" aria-selected={!history} onClick={()=>setHistory(false)}>سجل العلاقات</button><button type="button" aria-selected={history} onClick={()=>setHistory(true)}>سجل التغييرات</button></div>}
+      {history && data?.canHistory ? <DomainHistory domain="relations"/> : <>
       <div className="team-directory-toolbar">
         <div className="flex items-center gap-3">
           <span className="team-icon team-icon-small">
@@ -433,6 +458,7 @@ export default function Relations({ openNew }: { openNew: boolean }) {
                   maxLength={120}
                 />
               </label>
+              <label className="team-field"><span className="sr-only">نوع الجهة</span><select value={kindFilter} onChange={e=>setKindFilter(e.target.value)}><option value="">كل أنواع الجهات</option>{[...new Set([...KINDS,...data.records.map(r=>r.details.kind||"غير مصنف")])].map(k=><option key={k}>{k}</option>)}</select></label>
               {availableScopes.length > 1 && (
                 <label className="team-field" style={{ minWidth: 180 }}>
                   <span className="sr-only">تصفية حسب النطاق</span>
@@ -465,6 +491,7 @@ export default function Relations({ openNew }: { openNew: boolean }) {
                         )}
                         <span className="platform-chip platform-chip-muted">{label(r.university)}</span>
                       </div>
+                      {r.canAssign && <button className="team-text-button" type="button" onClick={()=>setAccessRow(r)}>الصلاحيات</button>}
                       {r.canEdit && (
                         <button
                           type="button"
@@ -547,6 +574,7 @@ export default function Relations({ openNew }: { openNew: boolean }) {
             />
           )}
 
+          {accessRow && <AccessEditor row={accessRow} data={data} onClose={()=>setAccessRow(null)} onSaved={()=>{setAccessRow(null);setNotice("تم حفظ صلاحيات العلاقة.");void load();}}/>}
           {editing !== undefined && (editing || data.scopes.length > 0) && (
             <Editor
               data={data}
@@ -561,6 +589,7 @@ export default function Relations({ openNew }: { openNew: boolean }) {
           )}
         </>
       )}
+      </>}
     </>
   );
 }

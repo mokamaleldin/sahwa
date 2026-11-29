@@ -42,7 +42,8 @@ export const PERMISSIONS = [
   { key: "relations.view", label: "قراءة سجل العلاقات" },
   { key: "relations.create", label: "إضافة علاقة" },
   { key: "relations.edit", label: "تعديل العلاقات المكلف بها" },
-  { key: "relations.manage", label: "تعديل جميع العلاقات في النطاق" },
+  { key: "relations.manage", label: "إدارة العلاقات وتوزيع صلاحياتها" },
+  { key: "relations.delete", label: "حذف العلاقات" },
   { key: "events.delete", label: "حذف فعالية" },
   { key: "events.publish", label: "تحديد جمهور الفعالية داخليًا" },
   { key: "posts.publish", label: "نشر في أهل صحوة" },
@@ -72,7 +73,7 @@ const media = scope(CENTRAL, null, "media");
 const localRelations = scope(U, null, "university-relations");
 const centralRelations = scope(CENTRAL, null, "central-relations");
 const relationsLead = (target) => [
-  ...rights([...managedTeam, "relations.view", "relations.create", "relations.edit", "relations.manage", "forms.review"], target), studio,
+  ...rights([...managedTeam, "relations.view", "relations.create", "relations.edit", "relations.manage", "relations.delete", "forms.review"], target), studio,
 ];
 
 const ROLE_DEFAULTS = {
@@ -104,7 +105,7 @@ const ROLE_DEFAULTS = {
   "university-relations-member": [["relations.view", localRelations]],
   "central-relations-lead": [
     ...relationsLead(centralRelations),
-    ...rights(["volunteers.view", "roles.assign", "accounts.view"], scope(null, null, "university-relations")),
+    ...rights(["volunteers.view", "roles.assign", "accounts.view", "relations.view", "relations.manage", "relations.edit", "relations.delete"], scope(null, null, "university-relations")),
   ],
   "central-relations-member": [["relations.view", centralRelations]],
   "media-lead": [...rights([...managedTeam, "forms.review"], media), studio],

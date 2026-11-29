@@ -208,6 +208,7 @@ export default function TeamVolunteers({ assignment = "" }: { assignment?: strin
       gender: "",
       studyYear: "",
       roleState: "",
+      teamGroup: "",
     }),
     [page, setPage] = useState(1);
   const [meta, setMeta] = useState<VolunteerMeta | undefined>(undefined);
@@ -259,6 +260,7 @@ export default function TeamVolunteers({ assignment = "" }: { assignment?: strin
 
   const results = useMemo(() => {
     const scoped = people.filter((p) => {
+      if (filters.teamGroup && !p.groups?.includes(filters.teamGroup)) return false;
       if (filters.status) {
         const active = p.status === "نشط";
         if (filters.status === "نشط" ? !active : active) return false;
@@ -321,7 +323,7 @@ export default function TeamVolunteers({ assignment = "" }: { assignment?: strin
     if (meta) await load();
     setNotice(editing ? "تم حفظ البيانات." : "تمت إضافة المتطوع إلى سجل صحوة.");
     if (!editing) {
-      setFilters({ query: "", university: "", status: "", gender: "", studyYear: "", roleState: "" });
+      setFilters({ query: "", university: "", status: "", gender: "", studyYear: "", roleState: "", teamGroup: "" });
       setPage(1);
     }
   }
@@ -399,6 +401,7 @@ export default function TeamVolunteers({ assignment = "" }: { assignment?: strin
           </p>
         )}
         <div className="team-filter-panel team-simple-filters team-volunteer-filters">
+          {meta?.globalAdmin && <label className="team-field"><span>اللجنة أو الفريق</span><select value={filters.teamGroup} onChange={e=>update("teamGroup",e.target.value)}><option value="">كل الفرق واللجان</option>{[...new Set(people.flatMap(p=>p.groups||[]))].sort().map(g=><option key={g} value={g}>{g} ({people.filter(p=>p.groups?.includes(g)).length})</option>)}</select></label>}
           <label className="team-search">
             <span className="sr-only">البحث في المتطوعين</span>
             <Search size={20} aria-hidden="true" />
