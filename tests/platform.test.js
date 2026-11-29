@@ -656,7 +656,8 @@ test("the relations ledger reuses accepted bank proposals and limits changes to 
   const campus = await member("علاقات الجامعة",{roles:[{roleId:"university-relations-lead",university:"استنيا"}]});
   const peer = await member("عضو علاقات",{roles:[{roleId:"central-relations-member"}]});
   const bank = (await platform.forms()).find((f) => f.slug==="relations-bank");
-  const proposal = await forms(req("forms","POST",{formId:bank.id,answers:{name:"جهة تجريبية",reason:"تعاون",scope:"مركزي"}},peer.cookie));
+  const proposal = await forms(req("forms","POST",{formId:bank.id,answers:{name:"جهة تجريبية",intro:"تعريف بالجهة",reason:"تعاون",link:"example@example.org",scope:"مركزي"}},peer.cookie));
+  assert.equal(proposal.status,201);
   const {id} = await proposal.json();
   assert.equal((await forms(req("forms","PUT",{action:"respond",id,revision:1,status:"accepted"},central.cookie))).status,200);
   const rows = async (cookie) => (await (await relations(req("relations","GET",undefined,cookie))).json()).records;

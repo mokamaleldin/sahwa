@@ -210,6 +210,7 @@ export function createFormsHandler(teamStore, platformStore, financeStore = null
         return json({ id, routeTitle: targets.map(t=>t.personId?"الجهة المحددة":roleTitle(t.roleId,t.sector)).join("، ") }, 201);
       }
       if (request.method === "PUT" && input.action === "respond") {
+        if(typeof input.id!=="string"||!UUID.test(input.id)) throw new TeamError("اختر طلبًا صحيحًا.");
         const submission = await platformStore.submission(String(input.id || ""));
         if (!submission || submission.isTest !== actor.isTest || !mayReview(actor, submission) || retired(await platformStore.form(submission.formId)) || submission.archivedFromInboxAt || submission.directRelation) throw forbidden();
         if (!Object.hasOwn(STATUSES, input.status)) throw new TeamError("اختر حالة صحيحة.");
