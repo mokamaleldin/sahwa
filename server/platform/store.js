@@ -335,7 +335,7 @@ export function createPlatformStore(getClient = getSql) {
     // Direct entries use the same bank and are excluded from the forms inbox.
     async relations(isTest, permissions) {
       return query(`SELECT s.id, COALESCE(s.relation_record,s.answers) AS details, s.route_university AS university,
-        s.relation_owner AS "ownerId", v.full_name AS "ownerName", s.revision
+        s.relation_owner AS "ownerId", v.full_name AS "ownerName", s.submitter_volunteer AS "contributorId", s.relation_access AS access, s.revision
         FROM sahwa_form_submissions s JOIN sahwa_form_definitions f ON f.id=s.form_id
         LEFT JOIN sahwa_volunteers v ON v.id=s.relation_owner
         WHERE s.is_test=$1 AND f.slug='relations-bank' AND NOT f.confidential
@@ -348,41 +348,37 @@ export function createPlatformStore(getClient = getSql) {
     async registerRelation(actor, university, details, ownerId) {
       const id = randomUUID();
       const rows = await query(`INSERT INTO sahwa_form_submissions
-          (id,form_id,form_snapshot,answers,relation_record,route_role,route_university,relation_owner,direct_relation,status,is_test)
+          (id,form_id,form_snapshot,answers,relation_record,route_role,route_university,relation_owner,direct_relation,status,is_test,submitter_volunteer)
         SELECT $1,f.id,jsonb_build_object('id',f.id,'title',f.title,'confidential',false),'{}'::jsonb,$2::jsonb,
-          CASE WHEN $3::text IS NULL THEN 'central-relations-lead' ELSE 'university-relations-lead' END,$3,$4,true,'accepted',$5
+          CASE WHEN $3::text IS NULL THEN 'central-relations-lead' ELSE 'university-relations-lead' END,$3,$4,true,'accepted',$5,$7
         FROM sahwa_form_definitions f WHERE f.slug='relations-bank' AND NOT f.confidential
           AND sahwa_scope_allows($6::jsonb,'relations.create',COALESCE($3,'*central*'),NULL,
             CASE WHEN $3::text IS NULL THEN 'central-relations' ELSE 'university-relations' END)
-        RETURNING id`, [id, JSON.stringify(details), university, ownerId, actor.isTest, JSON.stringify(actor.permissions)]);
+        RETURNING id`, [id, JSON.stringify(details), university, ownerId, actor.isTest, JSON.stringify(actor.permissions), actor.volunteerId]);
       if (!rows.length) throw conflict();
       return id;
     },
-    async updateRelation(actor, id, revision, details, ownerId) {
-      const rows = await query(`UPDATE sahwa_form_submissions s SET relation_record=$3, relation_owner=$4,
-        revision=s.revision+1,updated_at=now() FROM sahwa_form_definitions f
+    // Authorization is checked by the handler against the revisioned row.
+    // The mutation and its before/after audit entry commit in one statement.
+    async changeRelation(actor, record, revision, next, action) {
+      const archive = action === "relation.delete";
+      const before = { details: record.details, ownerId: record.ownerId, access: record.access || {} };
+      const audit = { recordId: record.id, name: record.details?.name || "", scope: { university: record.university || "*central*", sector: null, team: record.university ? "university-relations" : "central-relations" }, before, after: archive ? null : next };
+      const rows = await query(`WITH changed AS (
+        UPDATE sahwa_form_submissions s SET relation_record=$3::jsonb, relation_owner=$4::uuid,
+          relation_access=$5::jsonb, relation_archived_at=CASE WHEN $6::boolean THEN now() ELSE s.relation_archived_at END,
+          revision=s.revision+1,updated_at=now() FROM sahwa_form_definitions f
         WHERE s.form_id=f.id AND f.slug='relations-bank' AND NOT f.confidential AND s.status='accepted' AND s.relation_archived_at IS NULL
-          AND COALESCE((s.form_snapshot->>'confidential')::boolean,false)=false
-          AND s.id=$1 AND s.revision=$2 AND s.is_test=$5
-          AND sahwa_scope_allows($6::jsonb, 'relations.edit',COALESCE(s.route_university,'*central*'),NULL,
-            CASE WHEN s.route_university IS NULL THEN 'central-relations' ELSE 'university-relations' END)
-          AND (s.relation_owner=$7 OR sahwa_scope_allows($6::jsonb,'relations.manage',COALESCE(s.route_university,'*central*'),NULL,
-            CASE WHEN s.route_university IS NULL THEN 'central-relations' ELSE 'university-relations' END))
-        RETURNING s.id`, [id, revision, JSON.stringify(details), ownerId, actor.isTest, JSON.stringify(actor.permissions), actor.volunteerId]);
+          AND COALESCE((s.form_snapshot->>'confidential')::boolean,false)=false AND s.id=$1 AND s.revision=$2 AND s.is_test=$7 RETURNING s.id
+      ), logged AS (
+        INSERT INTO sahwa_audit_log(id,actor,actor_volunteer,action,details,is_test)
+        SELECT $8,$9,$10,$11,$12::jsonb,$7 FROM changed RETURNING id
+      ) SELECT id FROM changed`, [record.id,revision,JSON.stringify(next?.details || record.details),next ? next.ownerId : record.ownerId,JSON.stringify(next?.access || record.access || {}),archive,actor.isTest,randomUUID(),actor.fullName,actor.volunteerId,action,JSON.stringify(audit)]);
       if (!rows.length) throw conflict();
     },
-    async deleteRelation(actor, id, revision) {
-      const rows = await query(`UPDATE sahwa_form_submissions s SET relation_archived_at=now(),
-        revision=s.revision+1,updated_at=now() FROM sahwa_form_definitions f
-        WHERE s.form_id=f.id AND f.slug='relations-bank' AND NOT f.confidential AND s.status='accepted' AND s.relation_archived_at IS NULL
-          AND COALESCE((s.form_snapshot->>'confidential')::boolean,false)=false
-          AND s.id=$1 AND s.revision=$2 AND s.is_test=$3
-          AND sahwa_scope_allows($4::jsonb, 'relations.edit',COALESCE(s.route_university,'*central*'),NULL,
-            CASE WHEN s.route_university IS NULL THEN 'central-relations' ELSE 'university-relations' END)
-          AND (s.relation_owner=$5 OR sahwa_scope_allows($4::jsonb,'relations.manage',COALESCE(s.route_university,'*central*'),NULL,
-            CASE WHEN s.route_university IS NULL THEN 'central-relations' ELSE 'university-relations' END))
-        RETURNING s.id`, [id, revision, actor.isTest, JSON.stringify(actor.permissions), actor.volunteerId]);
-      if (!rows.length) throw conflict();
+
+    async domainHistory(isTest, prefix) {
+      return query(`SELECT id,actor,action,details,created_at AS "createdAt" FROM sahwa_audit_log WHERE is_test=$1 AND action LIKE $2 ORDER BY created_at DESC`, [isTest,prefix+".%"]);
     },
 
     // Profiles
