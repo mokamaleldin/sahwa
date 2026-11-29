@@ -20,6 +20,7 @@ function isWorkspacePath(path: string) {
     [
       "/team/workspace",
       "/team/events",
+      "/team/finance",
       "/team/volunteers",
       "/team/admin",
       "/team/relations",

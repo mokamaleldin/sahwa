@@ -3,7 +3,7 @@ const nextConfig = {
   poweredByHeader: false,
   // Embedded PostgreSQL is only loaded for local development (SAHWA_LOCAL_DB).
   serverExternalPackages: ['@electric-sql/pglite'],
-  outputFileTracingIncludes: { '/api/studio': ['./studio/index.html'], '/**': ['./db/migrations/004-platform.sql', './db/migrations/005-owner-email-login.sql', './db/migrations/006-platform-simplification.sql', './db/migrations/007-team-workspace.sql', './db/migrations/008-hide-own-submissions.sql', './db/migrations/009-platform-improvements.sql', './db/migrations/010-relation-access.sql', './db/migrations/011-owner-preview.sql', './db/migrations/012-dynamic-forms.sql', './docs/guide/structure.md'] },
+  outputFileTracingIncludes: { '/api/studio': ['./studio/index.html'], '/**': ['./db/migrations/004-platform.sql', './db/migrations/005-owner-email-login.sql', './db/migrations/006-platform-simplification.sql', './db/migrations/007-team-workspace.sql', './db/migrations/008-hide-own-submissions.sql', './db/migrations/009-platform-improvements.sql', './db/migrations/010-relation-access.sql', './db/migrations/011-owner-preview.sql', './db/migrations/012-dynamic-forms.sql', './db/migrations/013-finance.sql', './docs/guide/structure.md'] },
   async redirects() {
     return [{ source: '/contact', destination: '/social', permanent: true }];
   },

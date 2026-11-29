@@ -264,6 +264,10 @@ export function workspaceData(actor) {
     tools.push({ id: "relations", title: "سجل العلاقات", href: "/team/relations" });
   if (mayOpenRelationsHistory(actor))
     tools.push({ id: "relations-history", title: "سجل تغييرات العلاقات", href: "/team/relations/history" });
+  if (canAny(actor,"finance.view") && (isGlobalAdmin(actor)||actor.assignments.some(a=>a.roleId==="finance-lead"))) {
+    tools.push({id:"finance",title:"المالية",href:"/team/finance"});
+    if (!isGlobalAdmin(actor)&&canAny(actor,"finance.operate")) tools.push({id:"finance-requests",title:"الطلبات المالية",href:"/team/finance/requests"},{id:"finance-ledger",title:"السجل المالي",href:"/team/finance/ledger"},{id:"finance-permissions",title:"الصلاحيات المالية",href:"/team/finance/permissions"});
+  }
   add("forms.manage", "forms", "إدارة النماذج", "/team/forms/manage");
   if (!isGlobalAdmin(actor) && (actor.formInbox ?? (canAny(actor,"forms.review") && canAny(actor,"inbox.open")))) tools.push({id:"inbox",title:"الطلبات الواردة",href:"/team/forms/inbox"});
   if (!isGlobalAdmin(actor)) {
