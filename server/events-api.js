@@ -109,6 +109,13 @@ export function createEventsHandler(store, platformStore) {
       }
       let progress = input.progress === undefined ? existing?.progress || null : progressValue(input.progress);
       let contributionOptions={};
+      // An automatic leadership credit is derived from the saved event, not a
+      // separate award. Ordinary responsible-person editors may edit notes,
+      // but cannot change the fields that would create or transfer credit.
+      const credit=(e,p)=>Boolean(e?.responsibleId&&e.eventDate&&e.eventDate<=todayInIstanbul()&&(p==null||p==="completed"));
+      if(existing&&(credit(existing,existing.progress)||credit(event,progress))&&
+        (event.responsibleId!==existing.responsibleId||event.eventDate!==existing.eventDate||progress!==existing.progress)&&
+        !canApproveTeam(actor,target)&&!can(actor,"events.manage",target))throw forbidden("تعديل قيادة الفعالية الموثقة للمسؤول المختص فقط.");
       if(existing?.contributionTeam?.length&&!canApproveTeam(actor,target)&&(event.title!==existing.title||event.eventDate!==existing.eventDate||event.responsibleId!==existing.responsibleId||progress!==existing.progress))throw forbidden("تعديل بيانات المساهمة المعتمدة للمسؤول المختص فقط.");
       if(Object.hasOwn(input,"contributionIds")){
         if(!canApproveTeam(actor,target))throw forbidden("اعتماد فريق التنفيذ للمسؤول المختص فقط.");

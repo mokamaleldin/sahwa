@@ -38,3 +38,29 @@ test("simple record uses server date, fixed title and empty note, and auto-selec
  assert.equal(contributionUnit([],"media"),null);
  assert.throws(()=>validateContribution({volunteerId:id,recordType:"honor",category:"fake"}));
 });
+
+test("historical and new dated events automatically credit the responsible person exactly once",async()=>{
+ const {db,sql,store}=await testDatabase();
+ try{
+  const a=await store.createVolunteer(person({fullName:"قائد سابق"})),b=await store.createVolunteer(person({fullName:"قائد جديد"})),c=await store.createVolunteer(person({fullName:"عضو تنفيذ"}));
+  const s=createAchievementStore(()=>sql);
+  const mk=(title,scope={},date="2025-01-01")=>store.createEvent({title,eventDate:date,responsibleId:a.id,attendance:null,notes:""},scope);
+  const old=await mk("فعالية سابقة");
+  await mk("فعالية اليوم",{},todayInIstanbul());
+  await mk("ملغاة",{progress:"cancelled"});
+  await mk("مخططة",{progress:"planned"});
+  await mk("مستقبلية",{},"2099-01-01");
+  await mk("بلا تاريخ",{},"");
+  await mk("بيئة الاختبار",{isTest:true});
+  const verified=await mk("موثقة",{progress:"completed",contributionTeam:[{id:a.id,role:"lead"},{id:a.id,role:"member"},{id:c.id,role:"member"}]});
+  let j=journey(await s.personRecords(false,a.id));assert.equal(j.total,3);assert.equal(j.led,3);
+  assert.equal(journey(await s.personRecords(false,c.id)).total,1);assert.equal(journey(await s.personRecords(true,a.id)).total,1);
+  await store.updateEvent(old.id,old.revision,{...old,responsibleId:b.id});
+  await store.updateEvent(verified.id,verified.revision,{...verified,responsibleId:b.id},{contributionTeam:[{id:a.id,role:"lead"},{id:c.id,role:"member"}]});
+  j=journey(await s.personRecords(false,a.id));assert.equal(j.total,1);assert.equal(j.led,1);
+  j=journey(await s.personRecords(false,b.id));assert.equal(j.total,2);assert.equal(j.led,2);
+  assert.equal(journey(await s.personRecords(false,c.id)).total,1);
+  const current=await store.eventById(old.id);await store.deleteEvent(old.id,current.revision);
+  assert.equal(journey(await s.personRecords(false,b.id)).total,1);
+ }finally{await db.close();}
+});

@@ -41,7 +41,15 @@ export function createAchievementStore(getClient=getSql){
   async personRecords(isTest,id){
    const [manual,events]=await Promise.all([
     q(`SELECT ${F} FROM sahwa_contributions c WHERE is_test=$1 AND volunteer_id=$2 AND revoked_at IS NULL`,[isTest,id]),
-    q(`SELECT e.id,e.title,e.event_date::text AS date,e.university,e.sector,e.team,p->>'role' AS role FROM sahwa_events e CROSS JOIN LATERAL jsonb_array_elements(e.contribution_team) AS p WHERE e.is_test=$1 AND p->>'id'=$2::text AND e.event_date IS NOT NULL AND e.event_date<=CURRENT_DATE AND e.progress='completed'`,[isTest,id])
+    q(`SELECT e.id,e.title,e.event_date::text AS date,e.university,e.sector,e.team,
+      CASE WHEN e.responsible_id=$2::uuid THEN 'lead' ELSE 'member' END AS role
+      FROM sahwa_events e
+      WHERE e.is_test=$1 AND e.event_date<=$3::date
+        AND (e.progress IS NULL OR e.progress='completed')
+        AND (e.responsible_id=$2::uuid OR (e.progress='completed' AND EXISTS (
+          SELECT 1 FROM jsonb_array_elements(e.contribution_team) AS p
+          WHERE p->>'id'=$2::text AND p->>'role'='member'
+        )))`,[isTest,id,todayInIstanbul()])
    ]);
    return [...manual.map(r=>({...r,source:"manual",unitTitle:unitTitle(r.unit)})),...events.map(e=>({id:e.id,title:e.title,date:e.date,role:e.role,recordType:"work",category:"event",source:"event",unit:{university:e.university||CENTRAL,sector:e.sector,team:e.team},unitTitle:unitTitle({...e,university:e.university||CENTRAL})}))];
   },
