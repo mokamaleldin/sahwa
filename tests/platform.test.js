@@ -836,3 +836,16 @@ test("general administrator can assign inactive and archived people to historica
  assert.equal((await update(archived)).status,200);assert.equal((await store.eventById(old.id)).responsibleId,archived.id);
  assert.equal((await update(testPerson)).status,400);assert.equal((await store.eventById(old.id)).responsibleId,archived.id);
 });
+
+test("verified event execution team counts each person once, hides the team from ordinary readers, and rejects forged members",async()=>{
+ const {auth,events}=handlers(),owner=cookieOf(await auth(req("auth","POST",{identifier:sharedEmail,password:sharedPassword})));
+ const lead=await member("قائد التنفيذ",{roles:[{roleId:"university-volunteer",university:"استنيا",sector:"youth"}]}),helper=await member("عضو التنفيذ",{account:false}),outsider=await member("تجريبي",{account:false,isTest:true});
+ const input={event:{title:"لقاء سابق",eventDate:"2025-01-01",responsibleId:lead.id,attendance:15},contributionIds:[lead.id,helper.id]};
+ assert.equal((await events(req("events","POST",{...input,contributionIds:[lead.id,lead.id]},owner))).status,400);
+ assert.equal((await events(req("events","POST",{...input,contributionIds:[outsider.id]},owner))).status,400);
+ const made=await events(req("events","POST",input,owner));assert.equal(made.status,201);const saved=(await made.json()).event;assert.equal(saved.contributionTeam.length,2);assert.equal(saved.progress,"completed");
+ const {createAchievementStore}=await import("../server/platform/achievements.js");const sql={query:async(q,p)=>(await db.query(q,p)).rows};const s=createAchievementStore(()=>sql);
+ const rows=await s.personRecords(false,lead.id);assert.equal(rows.length,1);assert.equal(rows[0].role,"lead");assert.equal((await s.personRecords(false,helper.id)).length,1);
+ const visible=await (await events(req("events","GET",undefined,lead.cookie))).json();assert.equal(visible.events.find(e=>e.id===saved.id).contributionTeam,undefined);
+ const edit=await events(req("events","PUT",{id:saved.id,revision:saved.revision,event:{...saved},contributionIds:[]},owner));assert.equal(edit.status,200);assert.equal((await s.personRecords(false,lead.id)).length,0);
+});

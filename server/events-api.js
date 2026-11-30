@@ -109,6 +109,7 @@ export function createEventsHandler(store, platformStore) {
       }
       let progress = input.progress === undefined ? existing?.progress || null : progressValue(input.progress);
       let contributionOptions={};
+      if(existing?.contributionTeam?.length&&!canApproveTeam(actor,target)&&(event.title!==existing.title||event.eventDate!==existing.eventDate||event.responsibleId!==existing.responsibleId||progress!==existing.progress))throw forbidden("تعديل بيانات المساهمة المعتمدة للمسؤول المختص فقط.");
       if(Object.hasOwn(input,"contributionIds")){
         if(!canApproveTeam(actor,target))throw forbidden("اعتماد فريق التنفيذ للمسؤول المختص فقط.");
         const ids=input.contributionIds;
@@ -120,7 +121,7 @@ export function createEventsHandler(store, platformStore) {
         contributionOptions={contributionTeam:records};
         if(records.length)progress="completed";
       }
-      if((contributionOptions.contributionTeam??existing?.contributionTeam??[]).length&&(!event.eventDate||event.eventDate>todayInIstanbul()||progress==="cancelled"))throw new TeamError("ألغِ اعتماد فريق التنفيذ أولًا قبل تغيير الفعالية إلى تاريخ مستقبلي أو ملغاة.");
+      if((contributionOptions.contributionTeam??existing?.contributionTeam??[]).length&&(!event.eventDate||event.eventDate>todayInIstanbul()||progress!=="completed"))throw new TeamError("ألغِ اعتماد فريق التنفيذ أولًا قبل تغيير الفعالية إلى تاريخ مستقبلي أو ملغاة.");
       if (progress === "completed" && (!event.eventDate || event.eventDate > todayInIstanbul())) throw new TeamError("اختر تاريخًا صحيحًا للفعالية المكتملة.");
       const saved = creating
         ? await store.createEvent(event, { ...scope, audience, progress, ...contributionOptions, creatorId: actor.volunteerId, isTest, audit:{actor,scope:target,before:null} })
