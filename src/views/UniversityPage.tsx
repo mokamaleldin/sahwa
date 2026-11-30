@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { useParams, Link } from '../lib/navigation';
-import { MessageCircle, ArrowRight, Users } from 'lucide-react';
+import { MessageCircle, ArrowRight } from 'lucide-react';
 import PageHeading, { PageEmblem } from '../components/shared/PageIdentity';
 import { getUniversityById } from '../data/universities';
 
@@ -47,29 +47,6 @@ const UniversityPage: React.FC = () => {
           </Link>
         </div>
 
-        {/* Introduction */}
-        <section className="page-container max-w-4xl mb-12 sm:mb-16">
-          <div className="section-card p-6 sm:p-10 text-right">
-            <h2 className="text-xl font-bold text-[#752026] mb-4">مرحبًا بكم</h2>
-            <p className="text-base sm:text-lg text-[#350E15]/85 leading-relaxed">
-              {university.introduction}
-            </p>
-          </div>
-        </section>
-
-        {/* Student Message */}
-        <section className="page-container max-w-4xl mb-12 sm:mb-16">
-          <div className="section-card text-center p-6 sm:p-10">
-            <div className="w-16 h-16 bg-[#D6AD63]/15 rounded-full flex items-center justify-center mx-auto mb-6 text-[#752026]">
-              <Users size={28} />
-            </div>
-            <h2 className="text-xl font-bold text-[#752026] mb-6">رسالة من الطلاب</h2>
-            <blockquote className="text-lg sm:text-xl text-[#350E15]/85 leading-relaxed font-normal">
-              "{university.studentMessage}"
-            </blockquote>
-          </div>
-        </section>
-
         {/* CTA - Join */}
         <section className="page-container max-w-4xl">
           <div className="bg-[#752026] rounded-3xl p-7 sm:p-12 text-center relative overflow-hidden shadow-lg text-[#F2E9E2]">
@@ -88,7 +65,7 @@ const UniversityPage: React.FC = () => {
                 className="tap-target inline-flex items-center justify-center gap-3 bg-[#F2E9E2] text-[#752026] px-6 sm:px-8 py-3.5 rounded-xl font-medium text-base sm:text-lg hover:bg-white transition-colors shadow-sm"
               >
                 <MessageCircle size={22} />
-                <span>انضم عبر واتساب</span>
+                <span>انضم إلى المجموعة</span>
               </a>
             </div>
           </div>
