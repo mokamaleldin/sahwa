@@ -31,8 +31,9 @@ export default function EventForm({
   scopes?: EventScope[];
 }) {
   const [scopeIndex, setScopeIndex] = useState(0);
-  const [progress, setProgress] = useState(event?.progress || "");
-  const [shared, setShared] = useState(event?.audience === "internal");
+  const [confirmed,setConfirmed]=useState(Boolean(event?.contributionTeam?.length));
+  const [teamIds,setTeamIds]=useState<string[]>(event?.contributionTeam?.map(p=>p.id)||[]);
+  const canApprove=event?event.canApproveContributions:scopes[scopeIndex]?.canApproveContributions;
   const [input, setInput] = useState<SahwaEventInput>(
     event
       ? { ...event }
@@ -68,7 +69,7 @@ export default function EventForm({
           responsibleId:
             responsible === "__legacy__" ? null : responsible || null,
           preserveLegacyResponsible: responsible === "__legacy__",
-        }, { progress: progress || null, audience: shared ? "internal" : "private", ...(!event && scopes[scopeIndex] ? { scope: scopes[scopeIndex] } : {}) });
+        }, { ...(canApprove&&(confirmed||event?.contributionTeam?.length)?{contributionIds:confirmed?[...new Set([...teamIds,...(responsible&&responsible!=="__legacy__"?[responsible]:[])])]:[]}:{}), ...(!event && scopes[scopeIndex] ? { scope: scopes[scopeIndex] } : {}) });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "تعذر حفظ التعديل.");
       setBusy(false);
@@ -166,13 +167,14 @@ export default function EventForm({
                 placeholder="سطر أو اثنان عن الفعالية، إذا احتجت."
               />
             </label>
-            <label className="team-field"><span>حالة الفعالية</span>
-              <select value={progress} onChange={(e) => setProgress(e.target.value)}><option value="">غير محددة</option><option value="planned">مخططة</option><option value="completed">مكتملة</option><option value="cancelled">ملغاة</option></select>
-            </label>
-            {(event ? event.canPublish : scopes[scopeIndex]?.canPublish) && <label className="platform-check team-field-full">
-              <input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} />
-              مشاركة الفعالية مع أهل صحوة داخليًا (الاسم والتاريخ والمسؤول فقط؛ لا الحضور ولا الملاحظات)
-            </label>}
+            {canApprove&&<div className="team-field-full">
+              <label className="platform-check"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> توثيق فريق التنفيذ بعد انتهاء الفعالية</label>
+              {confirmed&&<div className="mt-3">
+                <p className="platform-muted mb-2">يُحتسب المسؤول المحدد وأعضاء فريق التنفيذ مرة واحدة لكل شخص. لا تسجل الحضور العادي.</p>
+                <TeamComboField label="أضف عضوًا من فريق التنفيذ" value="" onChange={()=>{}} selectedId="" onSelectOption={p=>setTeamIds(ids=>[...new Set([...ids,p.id])])} groups={[{options:responsibleOptions.filter(p=>p.id&&p.id!=="__legacy__"&&!teamIds.includes(p.id)&&p.id!==responsible)}]} allowCustom={false} placeholder="ابحث باسم العضو" listLabel="فريق التنفيذ"/>
+                <div className="platform-chips mt-2">{teamIds.filter(id=>id!==responsible).map(id=><button key={id} type="button" className="platform-chip" onClick={()=>setTeamIds(ids=>ids.filter(x=>x!==id))}>{responsibleOptions.find(p=>p.id===id)?.title||event?.contributionTeam?.find(p=>p.id===id)?.name||"عضو سابق"} ×</button>)}{responsible&&responsible!=="__legacy__"&&<span className="platform-chip platform-chip-gold">{responsibleOptions.find(p=>p.id===responsible)?.title} — قائد الفعالية</span>}</div>
+              </div>}
+            </div>}
           </div>
           {error && (
             <p className="team-error mt-5" role="alert">

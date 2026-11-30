@@ -110,9 +110,12 @@ export interface SahwaEvent extends SahwaEventInput {
   canEdit?: boolean;
   canDelete?: boolean;
   canPublish?: boolean;
+  canApproveContributions?: boolean;
+  contributionTeam?: {id:string;name:string;role:"lead"|"member"}[];
   progress?: string | null;
 }
 export interface EventScope {
+  canApproveContributions?: boolean;
   team?: string | null;
   canPublish?: boolean;
   university: string | null;
@@ -121,7 +124,8 @@ export interface EventScope {
 export interface EventExtra {
   progress?: string | null;
   scope?: EventScope;
-  audience: "private" | "internal";
+  audience?: "private" | "internal";
+  contributionIds?: string[];
 }
 export async function teamRequest<T>(
   options: RequestInit = {},
