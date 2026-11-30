@@ -7,7 +7,7 @@ import {compileUI} from "./helpers/compile-ui.js";
 const at=compileUI("tmp/event-pagination-tests",[
  "shared/team-options.js","shared/platform-roles.js","shared/volunteer-roles.js",
  "src/lib/team.ts","src/components/shared/PageIdentity.tsx","src/components/Team/TeamDialog.tsx",
- "src/components/Team/DomainHistory.tsx","src/components/Team/EventForm.tsx","src/views/TeamEvents.tsx",
+ "src/components/Team/DomainHistory.tsx","src/components/Team/TeamComboField.tsx","src/components/Team/EventForm.tsx","src/views/TeamEvents.tsx",
 ]);
 test("editing events in page three preserves the current page and permits consecutive saves",async()=>{
  const dom=new JSDOM('<div id="root"></div>',{url:"https://sahwa.world/team/events",pretendToBeVisual:true});
