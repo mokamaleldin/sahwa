@@ -5,6 +5,8 @@
 export const universities = [
   {
     id: "istinye",
+    provinceId: 34,
+    campuses: [{"id":"vadi","name":"فادي","lat":41.1053,"lon":28.98609},{"id":"topkapi","name":"توبكابي","lat":41.01491,"lon":28.9051}],
     name: "جامعة استنيا",
     nameEn: "Istinye University",
     nameTr: "İstinye Üniversitesi",
@@ -18,6 +20,8 @@ export const universities = [
   },
   {
     id: "bilgi",
+    provinceId: 34,
+    campuses: [{"id":"santral","name":"سانترال إسطنبول","lat":41.06666,"lon":28.94596}],
     name: "جامعة بلجي",
     nameEn: "Bilgi University",
     nameTr: "İstanbul Bilgi Üniversitesi",
@@ -31,6 +35,8 @@ export const universities = [
   },
   {
     id: "gelisim",
+    provinceId: 34,
+    campuses: [{"id":"avcilar","name":"أفجلار","lat":40.99812,"lon":28.69894}],
     name: "جامعة جيليشيم",
     nameEn: "Gelişim University",
     nameTr: "İstanbul Gelişim Üniversitesi",
