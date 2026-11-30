@@ -1,56 +1,75 @@
 "use client";
-import {useMemo,useState,type KeyboardEvent} from "react";
-import {ArrowRight,ArrowLeft,MapPin,MessageCircle,ZoomIn,ZoomOut} from "lucide-react";
+import {useEffect,useMemo,useRef,useState,type KeyboardEvent,type PointerEvent} from "react";
+import {ArrowRight,ArrowLeft,MapPin,MessageCircle,Plus,Minus,Maximize2,Mail,GraduationCap,X} from "lucide-react";
 import {Link} from "../../lib/navigation";
 import {universities} from "../../data/universities";
 import provinceData from "../../data/turkey-map.json";
-import {makeProjection,provincePath,MAP_WIDTH,MAP_HEIGHT,type Province} from "../../lib/universityMap";
-
-const provinces:Province[]=provinceData;
-const locations=universities.flatMap(university=>university.campuses.map(campus=>({...campus,key:university.id+"-"+campus.id,university})));
-const cities=[...new Set(universities.map(u=>u.provinceId))].map(id=>{
- const members=universities.filter(u=>u.provinceId===id),campuses=locations.filter(l=>l.university.provinceId===id);
- return {id,title:members[0].city,universities:members,campuses,lon:campuses.reduce((n,p)=>n+p.lon,0)/campuses.length,lat:campuses.reduce((n,p)=>n+p.lat,0)/campuses.length};
-});
-function keyActivate(e:KeyboardEvent<SVGGElement>,action:()=>void){if(e.key==="Enter"||e.key===" "){e.preventDefault();action();}}
+import districtData from "../../data/istanbul-districts.json";
+import {makeProjection,provincePath,projectedPoints,fitBounds,zoomCamera,layoutLabels,type Camera,type Province} from "../../lib/universityMap";
+const provinces:Province[]=provinceData, districts:Province[]=districtData;
+const project=makeProjection([],true);
+const shapes=provinces.map(p=>({...p,d:provincePath(p,project),points:projectedPoints(p,project)}));
+const districtShapes=districts.map(p=>({...p,d:provincePath(p,project)}));
+const allPoints=shapes.flatMap(p=>p.points);
+const locations=universities.flatMap(u=>u.campuses.map(c=>({...c,key:u.id+"-"+c.id,university:u,point:project(c.lon,c.lat)})));
+const names:Record<number,string>={1:"أضنة",6:"أنقرة",7:"أنطاليا",9:"آيدن",10:"باليكسير",16:"بورصة",17:"تشاناك قلعة",20:"دنيزلي",21:"ديار بكر",22:"أدرنة",25:"أرضروم",26:"إسكي شهير",27:"غازي عنتاب",31:"هاتاي",34:"إسطنبول",35:"إزمير",38:"قيصري",41:"كوجالي",42:"قونية",44:"ملاطية",45:"مانيسا",46:"كهرمان مرعش",47:"ماردين",48:"موغلا",54:"سكاريا",55:"سامسون",58:"سيواس",61:"طرابزون",63:"شانلي أورفا",65:"وان",77:"يالوفا"};
+const name=(p:Province)=>names[p.id]||p.name;
+const active=(id:number)=>universities.some(u=>u.provinceId===id);
+const activate=(e:KeyboardEvent<SVGGElement>,fn:()=>void)=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();fn();}};
+const campusName=(u:(typeof locations)[number])=>u.university.name;
+const centerOf=(c:Camera)=>({x:c.x+c.w/2,y:c.y+c.h/2});
 export default function UniversityMap(){
- const [cityId,setCityId]=useState<number|null>(null),[campusKey,setCampusKey]=useState<string|null>(null);
- const city=cities.find(c=>c.id===cityId),selected=city?.campuses.find(c=>c.key===campusKey);
- const project=useMemo(()=>makeProjection(city?.campuses||[],!city),[city]);
- const shapes=useMemo(()=>provinces.map(p=>({id:p.id,d:provincePath(p,project)})),[project]);
- function openCity(id:number){setCityId(id);setCampusKey(null);}
- function reset(){setCityId(null);setCampusKey(null);}
- const markerClass="cursor-pointer outline-none focus-visible:[&>circle]:stroke-[#D6AD63] focus-visible:[&>circle]:stroke-[4px]";
- return <section className="section-card overflow-hidden" aria-label="خريطة جامعات صحوة">
-  <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-7 py-4 border-b border-[#752026]/10">
-   <div><p className="text-xs text-[#765C5E] mb-1">مجتمعات صحوة</p><h2 className="font-heading text-lg sm:text-xl font-bold text-[#752026]">{city?city.title:"تركيا"}</h2></div>
-   <button type="button" onClick={city?reset:()=>openCity(cities[0].id)} className="tap-target inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-[#752026]/20 text-[#752026] text-sm hover:bg-[#752026]/5 focus-visible:outline focus-visible:outline-[#752026]">{city?<ZoomOut size={17}/>:<ZoomIn size={17}/>} {city?"خريطة تركيا":"استكشف "+cities[0].title}</button>
-  </div>
-  <div className="grid lg:grid-cols-[minmax(0,1fr)_280px]">
-   <div className="relative bg-[#E6E9E5] overflow-hidden border-b lg:border-b-0 lg:border-l border-[#752026]/10">
-    <svg viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`} className="block w-full min-h-[190px]" role="group" aria-label={city?"خريطة "+city.title+" — اختر نقطة الجامعة":"خريطة تركيا — اختر المدينة"}>
-     <title>{city?"الجامعات في "+city.title:"خريطة تركيا"}</title>
-     <rect width={MAP_WIDTH} height={MAP_HEIGHT} fill="#E6E9E5"/>
-     <g fillRule="evenodd" stroke="#c9bdaf" strokeWidth={city?0.8:0.75} strokeLinejoin="round">
-      {shapes.map(p=><path key={p.id} d={p.d} fill={city?(p.id===city.id?"#F4EDE2":"#e9e2d7"):(cities.some(c=>c.id===p.id)?"#D6AD63":"#F4EDE2")} onClick={!city&&cities.some(c=>c.id===p.id)?()=>openCity(p.id):undefined} className={!city&&cities.some(c=>c.id===p.id)?"cursor-pointer":undefined}/>)}
-     </g>
-     {!city&&<text x="500" y="225" textAnchor="middle" fontSize="26" fill="#947C6D" opacity=".7" aria-hidden="true">تركيا</text>}
-     {city?city.campuses.map((p,i)=>{const [x,y]=project(p.lon,p.lat),active=selected?.key===p.key;return <g key={p.key} role="button" tabIndex={0} aria-label={p.university.name+" — "+p.name} aria-pressed={active} className={markerClass} transform={`translate(${x} ${y})`} onClick={()=>setCampusKey(p.key)} onKeyDown={e=>keyActivate(e,()=>setCampusKey(p.key))}>
-       <circle r="25" fill={active?"#D6AD63":"#752026"} opacity={active ? .32 : .12}/><circle r="15" fill={active?"#350E15":"#752026"} stroke="#fff" strokeWidth="2.5"/><text textAnchor="middle" y="5" fontSize="15" fontWeight="700" fill="#fff" pointerEvents="none">{i+1}</text>
-     </g>}):cities.map(c=>{const [x,y]=project(c.lon,c.lat);return <g key={c.id} role="button" tabIndex={0} aria-label={c.title+"، "+c.universities.length+" جامعات"} className={markerClass} onClick={()=>openCity(c.id)} onKeyDown={e=>keyActivate(e,()=>openCity(c.id))} transform={`translate(${x} ${y})`}>
-       <circle r="27" fill="#752026" opacity=".13"/><circle r="17" fill="#752026" stroke="white" strokeWidth="2.5"/><text textAnchor="middle" y="5" fontSize="15" fontWeight="700" fill="white" pointerEvents="none">{c.universities.length}</text><rect x="-56" y="-51" width="112" height="25" rx="12" fill="#350E15"/><text y="-34" textAnchor="middle" fontSize="15" fill="#fff" pointerEvents="none">{c.title}</text>
+ const [provinceId,setProvinceId]=useState<number|null>(null),[campusKey,setCampusKey]=useState<string|null>(null),[hoverId,setHoverId]=useState<number|null>(null),[size,setSize]=useState({w:960,h:530}),[zoom,setZoom]=useState(1),[pan,setPan]=useState({x:0,y:0});
+ const frame=useRef<HTMLDivElement>(null);
+ const province=shapes.find(p=>p.id===provinceId),campuses=locations.filter(p=>p.university.provinceId===provinceId),selected=campuses.find(p=>p.key===campusKey);
+ const aspect=size.w/size.h;
+ const base=useMemo(()=>fitBounds(province?.points||allPoints,aspect,province?.id===34 ? .16 : .10),[province,aspect]);
+ const target=useMemo(()=>{const c=zoomCamera(base,1/zoom);return {...c,x:c.x+pan.x,y:c.y+pan.y};},[base,zoom,pan]);
+ const [camera,setCamera]=useState<Camera>(target),cameraRef=useRef(camera);
+ const drag=useRef<{x:number;y:number;panX:number;panY:number;moved:boolean}|null>(null),suppressClick=useRef(false);
+ useEffect(()=>{const el=frame.current;if(!el)return;const observer=new ResizeObserver(entries=>{const {width,height}=entries[0].contentRect;if(width>0&&height>0)setSize({w:width,h:height});});observer.observe(el);return()=>observer.disconnect();},[]);
+ useEffect(()=>{const start=cameraRef.current;const reduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;let request=0;const t=performance.now();function animate(now:number){const p=reduced?1:Math.min(1,(now-t)/560),e=1-Math.pow(1-p,3);const c={x:start.x+(target.x-start.x)*e,y:start.y+(target.y-start.y)*e,w:start.w+(target.w-start.w)*e,h:start.h+(target.h-start.h)*e};cameraRef.current=c;setCamera(c);if(p<1)request=requestAnimationFrame(animate);}request=requestAnimationFrame(animate);return()=>cancelAnimationFrame(request);},[target]);
+ const scale=camera.w/size.w;
+ const visibleCampuses=province?campuses.filter(p=>p.point[0]>=camera.x&&p.point[0]<=camera.x+camera.w&&p.point[1]>=camera.y&&p.point[1]<=camera.y+camera.h):[];
+ const screenPoints=visibleCampuses.map(p=>[(p.point[0]-camera.x)/scale,(p.point[1]-camera.y)/scale] as const);
+ const boxes=layoutLabels(screenPoints,size.w,size.h);
+ function chooseProvince(id:number|null){setProvinceId(id);setCampusKey(null);setHoverId(null);setZoom(1);setPan({x:0,y:0});}
+ function focusCampus(key:string){if(suppressClick.current)return;setCampusKey(key);}
+ function changeZoom(n:number){setZoom(z=>Math.max(1,Math.min(5,z*n)));if(zoom*n<=1)setPan({x:0,y:0});}
+ function pointerDown(e:PointerEvent<SVGSVGElement>){if(zoom<=1||e.button!==0|| (e.target as Element).closest("[data-map-control]"))return;drag.current={x:e.clientX,y:e.clientY,panX:pan.x,panY:pan.y,moved:false};}
+ function pointerMove(e:PointerEvent<SVGSVGElement>){const d=drag.current;if(!d)return;const dx=e.clientX-d.x,dy=e.clientY-d.y;if(Math.hypot(dx,dy)>5)d.moved=true;if(d.moved){suppressClick.current=true;setPan({x:Math.max(-base.w/2,Math.min(base.w/2,d.panX-dx*scale)),y:Math.max(-base.h/2,Math.min(base.h/2,d.panY-dy*scale))});}}
+ function pointerUp(){drag.current=null;if(suppressClick.current)window.setTimeout(()=>{suppressClick.current=false;},100);}
+ const hovered=shapes.find(p=>p.id===hoverId);
+ const btn="tap-target inline-flex items-center justify-center gap-2 rounded-xl border border-[#752026]/15 bg-white/90 px-3 py-2 text-sm font-medium text-[#752026] hover:bg-[#F2E9E2] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#752026]";
+ const markerScale=scale;
+ return <section className="overflow-hidden rounded-3xl border border-[#752026]/10 bg-[#FAF7F1] shadow-[0_18px_60px_-30px_rgba(53,14,21,0.25)]" aria-label="خريطة جامعات صحوة">
+  <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#752026]/10 px-4 py-4 sm:px-7 sm:py-5">
+   <div><p className="text-xs tracking-wide text-[#765C5E] mb-1">صحوة في تركيا</p><h2 className="font-heading text-xl sm:text-2xl font-bold text-[#752026]">{province?name(province):"اختر ولايتك"}</h2><p className="text-xs sm:text-sm text-[#765C5E] mt-1">{province?(active(province.id)? "اختر جامعتك على الخريطة":"نتطلع إلى الوصول إلى هذه الولاية"):"اضغط على أي ولاية لاستكشافها"}</p></div>
+   <div className="flex flex-wrap items-center gap-2">{province&&<button type="button" className={btn} onClick={()=>chooseProvince(null)}><ArrowRight size={16}/>كل تركيا</button>}<label className="sr-only" htmlFor="university-province">اختر الولاية</label><select id="university-province" className={btn+" max-w-[165px]"} value={provinceId??""} onChange={e=>chooseProvince(e.target.value?Number(e.target.value):null)}><option value="">جميع الولايات</option>{[...provinces].sort((a,b)=>Number(active(b.id))-Number(active(a.id))||a.name.localeCompare(b.name,"tr")).map(p=><option key={p.id} value={p.id}>{name(p)}{active(p.id)?" • صحوة":""}</option>)}</select></div>
+  </header>
+  <div ref={frame} className="relative w-full h-[430px] sm:h-[540px] lg:h-[610px] overflow-hidden bg-[#DDE7E5]">
+   <svg viewBox={`${camera.x} ${camera.y} ${camera.w} ${camera.h}`} className="block w-full h-full" style={{touchAction:zoom>1?"none":"pan-y",cursor:zoom>1?"grab":undefined}} role="group" aria-label={province?"خريطة ولاية "+name(province):"خريطة تركيا التفاعلية"} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={pointerUp} onPointerLeave={pointerUp}>
+    <title>{province?name(province):"تركيا — جميع الولايات"}</title>
+    <defs><clipPath id="istanbul-province-clip"><path d={shapes.find(p=>p.id===34)?.d}/></clipPath></defs>
+    <g fillRule="evenodd" strokeLinejoin="round">
+     {shapes.map(p=>{const isActive=active(p.id),chosen=p.id===provinceId;return <g key={p.id} role={province?undefined:"button"} tabIndex={province?undefined:0} aria-label={name(p)+(isActive?" — صحوة موجودة":" — لا يوجد فرع حاليًا")} className={province?"":"cursor-pointer outline-none focus-visible:[&>path]:fill-[#C8A15D] focus-visible:[&>path]:stroke-[#752026]"} onMouseEnter={()=>!province&&setHoverId(p.id)} onMouseLeave={()=>!province&&setHoverId(null)} onFocus={()=>!province&&setHoverId(p.id)} onBlur={()=>setHoverId(null)} onClick={()=>{if(!province&&!suppressClick.current)chooseProvince(p.id);}} onKeyDown={e=>!province&&activate(e,()=>chooseProvince(p.id))}>
+      <title>{name(p)} — {isActive?"صحوة موجودة":"قريبًا بإذن الله"}</title><path d={p.d} vectorEffect="non-scaling-stroke" stroke={chosen?"#9E783D":hoverId===p.id?"#752026":"#BFB4A3"} strokeWidth={chosen?1.8:hoverId===p.id?1.7:.85} fill={province?(chosen?"#F7F0DF":"#D8D8CE"):(hoverId===p.id?"#D8BD87":isActive?"#D6AD63":"#F5F0E7")} className="transition-colors duration-200"/>
      </g>})}
-    </svg>
-    <div className="absolute bottom-2 right-3 text-[10px] text-[#765C5E] bg-[#F2E9E2]/90 rounded px-2 py-1"><a href="https://github.com/alpers/Turkey-Maps-GeoJSON" target="_blank" rel="noopener noreferrer" className="underline">بيانات الحدود</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" className="underline">© OpenStreetMap</a></div>
-   </div>
-   <aside className="p-4 sm:p-5 bg-white/40">
-    {!city?<><p className="text-sm text-[#765C5E] mb-3">اختر مدينة على الخريطة أو من القائمة.</p>{cities.map(c=><button type="button" key={c.id} onClick={()=>openCity(c.id)} className="w-full text-right flex items-center justify-between p-3 rounded-xl border border-[#752026]/15 hover:bg-[#752026]/5 focus-visible:outline focus-visible:outline-[#752026]"><span className="flex items-center gap-2"><MapPin size={19} className="text-[#752026]"/><span><strong className="block text-[#752026]">{c.title}</strong><small className="text-[#765C5E]">{c.universities.length} جامعات · {c.campuses.length} مواقع جامعية</small></span></span><ArrowLeft size={16}/></button>)}<div className="mt-4 space-y-1">{universities.map(u=><Link key={u.id} to={"/universities/"+u.id} className="flex items-center justify-between px-2 py-2 text-sm text-[#752026] hover:underline">{u.name}<ArrowLeft size={14}/></Link>)}</div></>:<>
-     <button type="button" onClick={reset} className="inline-flex items-center gap-2 text-sm text-[#765C5E] hover:text-[#752026] mb-3"><ArrowRight size={16}/> جميع المدن</button>
-     <p className="text-sm text-[#765C5E] mb-3">اختر موقع جامعتك.</p>
-     <div className="space-y-2">{city.campuses.map((p,i)=><button type="button" key={p.key} aria-pressed={selected?.key===p.key} onClick={()=>setCampusKey(p.key)} className={`w-full text-right flex items-center gap-3 p-3 rounded-xl border transition-colors focus-visible:outline focus-visible:outline-[#752026] ${selected?.key===p.key?"border-[#752026] bg-[#752026]/5":"border-[#752026]/10 hover:border-[#752026]/30"}`}><span className="w-7 h-7 flex-none rounded-full bg-[#752026] text-white grid place-items-center text-sm">{i+1}</span><span><strong className="block text-sm text-[#752026]">{p.university.name}</strong><small className="text-[#765C5E]">{p.name}</small></span></button>)}</div>
-     {selected&&<div className="mt-4 pt-4 border-t border-[#752026]/15" aria-live="polite"><p className="text-sm text-[#752026] font-bold mb-3">صحوة {selected.university.name.replace("جامعة ","")}</p><a href={selected.university.whatsappGroup} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 rounded-lg bg-[#752026] text-white py-3 text-sm font-medium hover:bg-[#350E15]"><MessageCircle size={18}/>انضم إلى المجموعة</a><Link to={"/universities/"+selected.university.id} className="flex items-center justify-center gap-2 text-[#752026] text-sm py-3">صفحة الجامعة <ArrowLeft size={14}/></Link></div>}
-    </>}
-   </aside>
+    </g>
+    {province?.id===34&&<g clipPath="url(#istanbul-province-clip)" pointerEvents="none" fillRule="evenodd">{districtShapes.map(p=><path key={p.id} d={p.d} stroke="#BAA789" strokeWidth=".65" fill="none" vectorEffect="non-scaling-stroke"/>)}</g>}
+    {!province&&shapes.filter(p=>[6,7,16,27,34,35,42,55,61,65].includes(p.id)).map(p=>{const c=centerOf(fitBounds(p.points,1,0));return <text key={p.id} x={c.x} y={c.y} dy={p.id===34?-10*scale:3*scale} fontSize={(p.id===34?14:10)*scale} fontWeight={p.id===34?700:500} fill={p.id===34?"#752026":"#766B61"} textAnchor="middle" paintOrder="stroke" stroke="#F5F0E7" strokeWidth={2.4*scale} pointerEvents="none">{name(p)}</text>})}
+    {!province&&shapes.filter(p=>active(p.id)).map(p=>{const c=centerOf(fitBounds(p.points,1,0));return <g key={p.id} transform={`translate(${c.x} ${c.y}) scale(${scale})`} role="button" tabIndex={0} aria-label={"استكشف "+name(p)} data-map-control="" className="cursor-pointer outline-none" onClick={()=>chooseProvince(p.id)} onKeyDown={e=>activate(e,()=>chooseProvince(p.id))}><circle r="15" fill="#D6AD63" opacity=".35"/><circle r="7" fill="#752026" stroke="#fff" strokeWidth="2"/></g>})}
+    {province&&visibleCampuses.map((p,i)=>{const [x,y]=p.point,b=boxes[i],bx=camera.x+b.x*scale,by=camera.y+b.y*scale,chosen=selected?.key===p.key;return <g key={p.key} role="button" tabIndex={0} aria-label={campusName(p)+" — "+p.name} aria-pressed={chosen} data-map-control="" className="cursor-pointer outline-none focus-visible:[&>g>rect]:stroke-[#D6AD63] focus-visible:[&>g>rect]:stroke-[3]" onClick={()=>focusCampus(p.key)} onKeyDown={e=>activate(e,()=>focusCampus(p.key))}>
+     <path d={`M${x},${y} L${bx+b.w*scale/2},${by+b.h*scale/2}`} stroke="#9A713A" strokeWidth="1.3" vectorEffect="non-scaling-stroke" fill="none"/><g transform={`translate(${x} ${y}) scale(${markerScale})`}><circle r="12" fill="#D6AD63" opacity=".5"/><circle r="6" fill="#752026" stroke="white" strokeWidth="2"/></g><g transform={`translate(${bx} ${by}) scale(${scale})`}><rect x="0" y="0" width={b.w} height={b.h} rx="9" fill={chosen?"#752026":"#FFFCF6"} stroke={chosen?"#752026":"#C4A46B"} strokeWidth="1.25"/><text x={b.w/2} y="16" textAnchor="middle" fill={chosen?"#fff":"#752026"} fontSize="12" fontWeight="700">{campusName(p)}</text><text x={b.w/2} y="30" textAnchor="middle" fill={chosen?"#F2E9E2":"#765C5E"} fontSize="10">{p.name}</text></g>
+    </g>})}
+   </svg>
+   <div className="absolute top-3 left-3 flex flex-col gap-1 rounded-xl bg-white/95 border border-[#752026]/10 p-1 shadow-sm"><button type="button" aria-label="تكبير" title="تكبير" className="p-2 text-[#752026] disabled:opacity-30" disabled={zoom>=5} onClick={()=>changeZoom(1.4)}><Plus size={19}/></button><button type="button" aria-label="تصغير" title="تصغير" className="p-2 text-[#752026] disabled:opacity-30" disabled={zoom<=1} onClick={()=>changeZoom(1/1.4)}><Minus size={19}/></button><button type="button" aria-label="عرض كامل" title="عرض كامل" className="p-2 text-[#752026]" onClick={()=>{setZoom(1);setPan({x:0,y:0});}}><Maximize2 size={17}/></button></div>
+   {!province&&<div className="absolute top-3 right-3 pointer-events-none rounded-xl border border-[#752026]/10 bg-white/90 px-3 py-2 text-xs text-[#765C5E] shadow-sm"><div className="flex items-center gap-2"><span className="h-3 w-3 rounded-sm bg-[#D6AD63]"/><strong className="text-[#752026]">صحوة موجودة</strong></div><div className="flex items-center gap-2 mt-1.5"><span className="h-3 w-3 rounded-sm border border-[#BFB4A3] bg-[#F5F0E7]"/>نتطلع للتوسع</div></div>}
+   {hovered&&!province&&<div className="absolute bottom-10 left-1/2 -translate-x-1/2 rounded-full px-4 py-2 bg-[#350E15] text-white text-sm pointer-events-none shadow-md">{name(hovered)} · {active(hovered.id)?"صحوة موجودة":"قريبًا بإذن الله"}</div>}
+   <div className="absolute bottom-2 right-3 text-[10px] text-[#765C5E] bg-white/90 rounded px-2 py-1"><a href="https://github.com/alpers/Turkey-Maps-GeoJSON" target="_blank" rel="noopener noreferrer" className="underline">بيانات الحدود</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" className="underline">© OpenStreetMap</a>{province?.id===34&&<> · <a className="underline" href="https://github.com/topografya/veri" target="_blank" rel="noopener noreferrer">Topografya</a></>}</div>
+  </div>
+  <div className="px-4 py-5 sm:px-7 sm:py-6 border-t border-[#752026]/10" aria-live="polite">
+   {!province?<div className="flex flex-wrap justify-between items-center gap-3"><div><strong className="text-[#752026] font-heading">رحلة صحوة تبدأ من جامعتك</strong><p className="text-sm text-[#765C5E] mt-1">{universities.length} جامعات · {new Set(universities.map(u=>u.provinceId)).size} ولاية</p></div><button className={btn} type="button" onClick={()=>chooseProvince(universities[0].provinceId)}><MapPin size={16}/>استكشف إسطنبول<ArrowLeft size={16}/></button></div>:selected?<div className="flex flex-wrap items-center justify-between gap-4"><div className="flex items-center gap-3"><div className="rounded-xl bg-[#D6AD63]/20 text-[#752026] p-3"><GraduationCap size={25}/></div><div><h3 className="font-heading font-bold text-lg text-[#752026]">{selected.university.name}</h3><p className="text-sm text-[#765C5E]">{selected.name} · {name(province)}</p></div></div><div className="flex flex-wrap gap-2"><a href={selected.university.whatsappGroup} target="_blank" rel="noopener noreferrer" className="tap-target inline-flex items-center gap-2 bg-[#752026] hover:bg-[#350E15] text-white rounded-xl px-5 py-3 text-sm font-medium"><MessageCircle size={18}/>انضم إلى المجموعة</a><Link to={"/universities/"+selected.university.id} className={btn}>صفحة الجامعة<ArrowLeft size={16}/></Link><button type="button" aria-label="إغلاق تفاصيل الجامعة" className={btn} onClick={()=>setCampusKey(null)}><X size={16}/></button></div></div>:campuses.length?<div className="flex flex-wrap items-center justify-between gap-3"><div><strong className="font-heading text-[#752026]">مجتمعات صحوة في {name(province)}</strong><p className="text-sm text-[#765C5E] mt-1">اضغط على اسم الجامعة مباشرة على الخريطة.</p></div><div className="flex flex-wrap gap-2">{campuses.map(p=><button key={p.key} className={btn} type="button" onClick={()=>focusCampus(p.key)}>{p.university.name} — {p.name}</button>)}</div></div>:<div className="flex flex-wrap items-center justify-between gap-4"><div><h3 className="font-heading text-lg font-bold text-[#752026]">صحوة في {name(province)} — قريبًا بإذن الله</h3><p className="text-sm text-[#765C5E] mt-1">لا يوجد مجتمع مسجل هنا حاليًا. هل ترغب في المساهمة في تأسيس صحوة في جامعتك؟</p></div><a href={"mailto:sahwaturkey@gmail.com?subject="+encodeURIComponent("اقتراح تأسيس صحوة — "+name(province))+"&body="+encodeURIComponent("السلام عليكم، أرغب في التواصل بشأن تأسيس مجتمع صحوة في "+name(province)+".\nاسم الجامعة: \n")} className={btn}><Mail size={17}/>تواصل معنا</a></div>}
   </div>
  </section>;
 }
