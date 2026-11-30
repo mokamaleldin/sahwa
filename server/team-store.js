@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { getSql } from "./db.js";
 import { TeamError } from "./team-data.js";
 const VOLUNTEER_FIELDS = `id, full_name AS "fullName", university, major, study_year AS "studyYear", COALESCE(birth_date::text,'') AS "birthDate", gender, team, responsibility, role_id AS "roleId", phone, status, revision, membership_level AS "membershipLevel"`;
-const EVENT_FIELDS = `e.id, e.title, COALESCE(e.event_date::text,'') AS "eventDate", e.responsible_id AS "responsibleId", COALESCE(v.full_name,e.responsible,'') AS responsible, e.attendance, e.notes, e.revision, e.university, e.sector, e.team, e.created_by_volunteer AS "creatorId", e.progress, e.audience, e.is_test AS "isTest"`;
+const EVENT_FIELDS = `e.id, e.title, COALESCE(e.event_date::text,'') AS "eventDate", e.responsible_id AS "responsibleId", COALESCE(v.full_name,e.responsible,'') AS responsible, e.attendance, e.notes, e.revision, e.university, e.sector, e.team, e.created_by_volunteer AS "creatorId", e.progress, e.audience, e.contribution_team AS "contributionTeam", e.is_test AS "isTest"`;
 const conflict = () =>
   new TeamError(
     "تم تعديل السجل من جهاز آخر، أو لم يعد موجودًا. حدّث القائمة وافتحه من جديد.",
@@ -29,7 +29,7 @@ export function createTeamStore(getClient = getSql) {
     const n=params.length;
     const {actor,scope,before}=audit;
     const summary={recordId:id,scope,before,title:before?.title||""};
-    const after=action==="event.delete"?"NULL::jsonb":"jsonb_build_object('title',title,'eventDate',COALESCE(event_date::text,''),'responsibleId',responsible_id,'attendance',attendance,'notes',notes,'progress',progress,'audience',audience,'university',university,'sector',sector,'team',team)";
+    const after=action==="event.delete"?"NULL::jsonb":"jsonb_build_object('title',title,'eventDate',COALESCE(event_date::text,''),'responsibleId',responsible_id,'attendance',attendance,'notes',notes,'progress',progress,'audience',audience,'university',university,'sector',sector,'team',team,'contributionTeam',contribution_team)";
     const sql="WITH changed AS ("+statement+"), logged AS (INSERT INTO sahwa_audit_log(id,actor,actor_volunteer,action,details,is_test) SELECT $"+(n+1)+",$"+(n+2)+",$"+(n+3)+",$"+(n+4)+",$"+(n+5)+"::jsonb || jsonb_build_object('title',title,'after',"+after+"),$"+(n+6)+" FROM changed RETURNING id) SELECT id FROM changed";
     return query(sql,[...params,randomUUID(),actor.fullName,actor.volunteerId,action,JSON.stringify(summary),actor.isTest]);
   }
@@ -125,7 +125,7 @@ export function createTeamStore(getClient = getSql) {
     async createEvent(event, scope = {}) {
       const id = randomUUID();
       await auditedEventQuery(
-        `INSERT INTO sahwa_events(id,title,event_date,responsible_id,responsible,attendance,notes,university,sector,audience,is_test,team,created_by_volunteer,progress) VALUES ($1,$2,$3,$4,'',$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
+        `INSERT INTO sahwa_events(id,title,event_date,responsible_id,responsible,attendance,notes,university,sector,audience,is_test,team,created_by_volunteer,progress,contribution_team) VALUES ($1,$2,$3,$4,'',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb) RETURNING *`,
         [
           id,
           event.title,
@@ -136,14 +136,14 @@ export function createTeamStore(getClient = getSql) {
           scope.university ?? null,
           scope.sector ?? null,
           scope.audience ?? "private",
-          Boolean(scope.isTest), scope.team || null, scope.creatorId || null, scope.progress || null,
+          Boolean(scope.isTest), scope.team || null, scope.creatorId || null, scope.progress || null, JSON.stringify(scope.contributionTeam||[]),
         ], scope.audit,"event.create",id,
       );
       return eventById(id);
     },
     async updateEvent(id, revision, event, options = {}) {
       const rows = await auditedEventQuery(
-        `UPDATE sahwa_events SET title=$3,event_date=$4,responsible_id=$5,responsible=CASE WHEN $8::boolean AND responsible_id IS NULL THEN responsible ELSE '' END,attendance=$6,notes=$7,audience=COALESCE($9,audience),progress=CASE WHEN $10::boolean THEN $11::text ELSE progress END,revision=revision+1,updated_at=now() WHERE id=$1 AND revision=$2 RETURNING *`,
+        `UPDATE sahwa_events SET title=$3,event_date=$4,responsible_id=$5,responsible=CASE WHEN $8::boolean AND responsible_id IS NULL THEN responsible ELSE '' END,attendance=$6,notes=$7,audience=COALESCE($9,audience),progress=CASE WHEN $10::boolean THEN $11::text ELSE progress END,contribution_team=COALESCE($12::jsonb,contribution_team),revision=revision+1,updated_at=now() WHERE id=$1 AND revision=$2 RETURNING *`,
         [
           id,
           revision,
@@ -152,7 +152,7 @@ export function createTeamStore(getClient = getSql) {
           event.responsibleId,
           event.attendance,
           event.notes,
-          Boolean(event.preserveLegacyResponsible), options.audience ?? null, Object.hasOwn(options, "progress"), options.progress ?? null,
+          Boolean(event.preserveLegacyResponsible), options.audience ?? null, Object.hasOwn(options, "progress"), options.progress ?? null, Object.hasOwn(options,"contributionTeam")?JSON.stringify(options.contributionTeam):null,
         ], options.audit,"event.edit",id,
       );
       if (!rows.length) throw conflict();

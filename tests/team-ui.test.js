@@ -30,7 +30,7 @@ test('volunteer modal has exactly five required fields and no login controls',()
 test('event modal requires only its name and selects responsible people from volunteers',()=>{
  const volunteer={id:'00000000-0000-4000-8000-000000000001',fullName:'متطوع تجريبي',university:'استنيا',status:'نشط'};
  const html=renderToStaticMarkup(h(EventForm,{event:null,volunteers:[volunteer],scopes:[{university:null,sector:null,canPublish:true}],onSave:noop,onDelete:noop,onClose:noop})),dom=new JSDOM(html),document=dom.window.document;
- assert.equal(document.querySelectorAll('input,select,textarea').length,7);assert.equal(document.querySelector('input[type=checkbox]').checked,false,'events stay private by default');assert.equal(document.querySelectorAll(':required').length,1);assert.equal(document.querySelector('select').required,false);
+ assert.equal(document.querySelectorAll('input,select,textarea').length,5);assert.equal(document.querySelectorAll(':required').length,1);assert.ok(!html.includes("حالة الفعالية"));assert.ok(!html.includes("مشاركة الفعالية مع أهل صحوة"));
  assert.ok(document.querySelector('input[role="combobox"]'));assert.ok(html.includes("ابحث باسم المتطوع"));assert.equal(document.querySelector('input[type=date]').value,'');assert.equal(document.querySelector('input[type=number]').value,'');dom.window.close();
 });
 test('volunteer card shows calculated age, status and the full legacy assignment',()=>{

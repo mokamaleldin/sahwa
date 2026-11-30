@@ -30,7 +30,7 @@ for (const role of PLATFORM_ROLES) {
   for (const status of ["نشط", "غير نشط", "متوقف مؤقتًا"]) {
     test(`workspace and operational permissions: ${role.id} / ${status}`, () => {
       const actor = member(role, status, status === "نشط" ? [] : [{id:"delegation",permission:"events.create",effect:"allow"}]);
-      assert.deepEqual(workspaceData(actor).map((t) => t.id).sort(), [...(status === "نشط" ? expected[role.id] : ["events"])].sort());
+      assert.deepEqual(workspaceData(actor).map((t) => t.id).sort(), [...(status === "نشط" ? [...expected[role.id],...(role.level==="lead"&&role.id!=="finance-lead"?["achievements"]:[])] : ["events"])].sort());
       for (const key of ["community.view","guide.view","forms.submit","directory.view","profile.edit"]) assert.ok(can(actor,key),key);
       assert.ok(can(actor,"events.view"));
       assert.equal(canAny(actor,"events.create"), status === "نشط" && role.level === "lead");

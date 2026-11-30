@@ -32,11 +32,7 @@ import {
 import { normalizeSearch } from "../../shared/team-options.js";
 
 const PAGE_SIZE = 12;
-const PROGRESS_LABELS: Record<string, string> = {
-  planned: "مخططة",
-  completed: "مكتملة",
-  cancelled: "ملغاة",
-};
+
 
 function eventScopeText(event: SahwaEvent) {
   if (!event.university && !event.sector) return "";
@@ -81,12 +77,6 @@ function EventDetails({
       <div className="team-form-body">
         <div className="platform-chips mb-5">
           {scopeText && <span className="platform-chip">{scopeText}</span>}
-          {event.progress && PROGRESS_LABELS[event.progress] && (
-            <span className="platform-chip platform-chip-gold">{PROGRESS_LABELS[event.progress]}</span>
-          )}
-          <span className="platform-chip platform-chip-muted">
-            {event.audience === "internal" ? "مشاركة مع أهل صحوة" : "مسجلة في السجل فقط"}
-          </span>
         </div>
 
         <dl className="team-detail-grid">
@@ -112,6 +102,7 @@ function EventDetails({
           </div>
         </dl>
 
+        {Boolean(event.contributionTeam?.length)&&<div className="platform-item mt-4"><strong>فريق التنفيذ الموثق</strong><p>{event.contributionTeam?.map(p=>p.name+(p.role==="lead"?" (قائد)":"")).join("، ")}</p></div>}
         {event.notes && (
           <div className="mt-5 rounded-2xl border border-[#75202618] bg-white/70 p-4">
             <h3 className="mb-2 text-xs font-semibold text-brand-primary">ملاحظات وتفاصيل</h3>
@@ -521,12 +512,9 @@ export default function TeamEvents({ openNew = false }: { openNew?: boolean } = 
                         {event.title}
                       </button>
                     </h2>
-                    {(scopeText || (event.progress && PROGRESS_LABELS[event.progress])) && (
+                    {scopeText && (
                       <div className="platform-chips mt-2">
                         {scopeText && <span className="platform-chip platform-chip-muted">{scopeText}</span>}
-                        {event.progress && PROGRESS_LABELS[event.progress] && (
-                          <span className="platform-chip platform-chip-gold">{PROGRESS_LABELS[event.progress]}</span>
-                        )}
                       </div>
                     )}
                     <div className="team-event-meta">

@@ -287,6 +287,7 @@ export default function Dashboard({ name, women = false, roles, owner, reviewAct
           </div>
         </div>
       </section>
+      {!owner&&<Link href="/team/account?tab=achievements" className="platform-card mb-4 flex items-center justify-between gap-3"><div><strong className="font-heading text-brand-primary">مسيرة عطائك في صحوة</strong><p className="platform-muted text-sm">مساهماتك وأوسمتك وشهادات المشاركة.</p></div><span className="team-text-button">إنجازاتي ←</span></Link>}
       {children}
       <section aria-labelledby="my-role">
         <h2 id="my-role" className="platform-section-title font-heading">

@@ -1,4 +1,4 @@
-import { recordVersion, validateEvent, TeamError } from "./team-data.js";
+import { recordVersion, validateEvent, TeamError, UUID } from "./team-data.js";
 import { json, readInput, errorResponse } from "./http.js";
 import { requireActor, forbidden } from "./platform/session.js";
 import { can, canAny, denied, eventTarget, operationScopes, scopeMatches, scopesFor, volunteerTargets } from "./platform/access.js";
@@ -64,14 +64,15 @@ function progressValue(value) {
   return value;
 }
 
-function eventSnapshot(e){if(!e)return null;const {title,eventDate,responsibleId,attendance,notes,progress,audience,university,sector,team}=e;return {title,eventDate,responsibleId,attendance,notes,progress,audience,university,sector,team};}
+function canApproveTeam(actor,event){return (actor.kind==="owner"||actor.status==="نشط")&&can(actor,"achievements.manage",eventTarget(event));}
+function eventSnapshot(e){if(!e)return null;const {title,eventDate,responsibleId,attendance,notes,progress,audience,university,sector,team,contributionTeam}=e;return {title,eventDate,responsibleId,attendance,notes,progress,audience,university,sector,team,contributionTeam};}
 export function createEventsHandler(store, platformStore) {
   return async (request) => {
     try {
       const actor = await requireActor(request, { teamStore: store, platformStore });
       const { isTest } = actor;
       const options = operationScopes(actor, "events.create");
-      const present = (e) => ({ ...e, canEdit: editable(actor, e), canDelete: deletable(actor, e), canPublish: can(actor, "events.publish", eventTarget(e)) || (isLegacyUntagged(e) && hasWideEventRight(actor, "events.publish", e)) });
+      const present = (e) => ({ ...e, contributionTeam:editable(actor,e)&&canApproveTeam(actor,e)?e.contributionTeam:undefined, canApproveContributions:editable(actor,e)&&canApproveTeam(actor,e), canEdit: editable(actor, e), canDelete: deletable(actor, e), canPublish: can(actor, "events.publish", eventTarget(e)) || (isLegacyUntagged(e) && hasWideEventRight(actor, "events.publish", e)) });
       if (request.method === "GET") {
         // Standalone event history is postponed; mutations still write the central audit log.
         if (new URL(request.url).searchParams.get("view")==="history") throw forbidden();
@@ -79,7 +80,7 @@ export function createEventsHandler(store, platformStore) {
         const events = canAny(actor, "events.view") ? await store.listEvents(isTest, actor.permissions) : [];
         const editTargets = events.filter((e) => editable(actor, e)).map(eventTarget);
         const volunteers = options.length || editTargets.length ? await responsibleOptions(platformStore, actor, [...options, ...editTargets]) : [];
-        return json({ events: events.map(present), volunteers, scopes: options.map((s) => ({ ...s, canPublish: can(actor, "events.publish", eventTarget(s)) })), canCreate: options.length > 0 });
+        return json({ events: events.map(present), volunteers, scopes: options.map((s) => ({ ...s, canApproveContributions:canApproveTeam(actor,s), canPublish: can(actor, "events.publish", eventTarget(s)) })), canCreate: options.length > 0 });
       }
       if (!["POST", "PUT", "DELETE"].includes(request.method)) return json({ error: "طلب غير متاح." }, 405);
       const input = await readInput(request);
@@ -106,11 +107,25 @@ export function createEventsHandler(store, platformStore) {
         const options = await responsibleOptions(platformStore, actor, [target]);
         if (!options.some((p) => p.id === event.responsibleId)) throw new TeamError("اختر مسؤولًا من القائمة المتاحة لهذه الفعالية.");
       }
-      const progress = input.progress === undefined ? existing?.progress || null : progressValue(input.progress);
+      let progress = input.progress === undefined ? existing?.progress || null : progressValue(input.progress);
+      let contributionOptions={};
+      if(existing?.contributionTeam?.length&&!canApproveTeam(actor,target)&&(event.title!==existing.title||event.eventDate!==existing.eventDate||event.responsibleId!==existing.responsibleId||progress!==existing.progress))throw forbidden("تعديل بيانات المساهمة المعتمدة للمسؤول المختص فقط.");
+      if(Object.hasOwn(input,"contributionIds")){
+        if(!canApproveTeam(actor,target))throw forbidden("اعتماد فريق التنفيذ للمسؤول المختص فقط.");
+        const ids=input.contributionIds;
+        if(!Array.isArray(ids)||ids.length>200||ids.some(id=>typeof id!=="string"||!UUID.test(id))||new Set(ids).size!==ids.length)throw new TeamError("راجع أسماء أعضاء فريق التنفيذ.");
+        if(ids.length&&(!event.eventDate||event.eventDate>todayInIstanbul()))throw new TeamError("اعتمد فريق التنفيذ بعد الفعالية فقط، مع تسجيل تاريخها.");
+        const eligible=await responsibleOptions(platformStore,actor,[target]);
+        const prior=existing?.contributionTeam||[];
+        const records=ids.map(id=>{const person=eligible.find(p=>p.id===id)||prior.find(p=>p.id===id);if(!person)throw new TeamError("اختر أعضاء من النطاق المتاح.");return {id,name:person.fullName||person.name,role:id===event.responsibleId?"lead":"member"};});
+        contributionOptions={contributionTeam:records};
+        if(records.length)progress="completed";
+      }
+      if((contributionOptions.contributionTeam??existing?.contributionTeam??[]).length&&(!event.eventDate||event.eventDate>todayInIstanbul()||progress!=="completed"))throw new TeamError("ألغِ اعتماد فريق التنفيذ أولًا قبل تغيير الفعالية إلى تاريخ مستقبلي أو ملغاة.");
       if (progress === "completed" && (!event.eventDate || event.eventDate > todayInIstanbul())) throw new TeamError("اختر تاريخًا صحيحًا للفعالية المكتملة.");
       const saved = creating
-        ? await store.createEvent(event, { ...scope, audience, progress, creatorId: actor.volunteerId, isTest, audit:{actor,scope:target,before:null} })
-        : await store.updateEvent(input.id, input.revision, event, { audience, progress, audit:{actor,scope:target,before:eventSnapshot(existing)} });
+        ? await store.createEvent(event, { ...scope, audience, progress, ...contributionOptions, creatorId: actor.volunteerId, isTest, audit:{actor,scope:target,before:null} })
+        : await store.updateEvent(input.id, input.revision, event, { audience, progress, ...contributionOptions, audit:{actor,scope:target,before:eventSnapshot(existing)} });
       return json({ event: present(saved) }, creating ? 201 : 200);
     } catch (error) {
       return errorResponse(error);
