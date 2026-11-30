@@ -54,6 +54,7 @@ export const PERMISSIONS = [
   {key:"media.issues.view",label:"عرض بنك القضايا الإعلامية"},
   {key:"media.issues.participate",label:"المشاركة في بنك القضايا الإعلامية"},
   {key:"media.issues.manage",label:"إدارة بنك القضايا الإعلامية"},
+  {key:"achievements.manage",label:"توثيق المساهمات وتقدير المتطوعين"},
   {key:"finance.view",label:"متابعة المالية"},
   {key:"finance.operate",label:"إدارة المالية"},
   {key:"finance.authorize",label:"اعتماد التفويض المالي"}
@@ -61,7 +62,7 @@ export const PERMISSIONS = [
 export const PERMISSION_KEYS = new Set(PERMISSIONS.map((p) => p.key));
 const BASE = PERMISSIONS.filter((p) => p.base).map((p) => p.key);
 // Never delegated by anyone but a global administrator.
-export const NON_DELEGABLE = new Set(["permissions.manage", "permissions.delegate", "settings.manage", "forms.manage", "audit.view","finance.view","finance.operate","finance.authorize","media.issues.view","media.issues.participate","media.issues.manage"]);
+export const NON_DELEGABLE = new Set(["permissions.manage", "permissions.delegate", "settings.manage", "forms.manage", "audit.view","finance.view","finance.operate","finance.authorize","media.issues.view","media.issues.participate","media.issues.manage","achievements.manage"]);
 
 const U = "@university";
 const S = "@sector";
@@ -123,9 +124,11 @@ ROLE_DEFAULTS["university-women-lead"] = ROLE_DEFAULTS["university-youth-lead"];
 export function roleDefaults(roleId) {
   const defaults = ROLE_DEFAULTS[roleId] || [];
   const role = roleById(roleId);
-  if (role?.level !== "lead" || defaults.some(([key]) => key === "events.create")) return defaults;
+  if (role?.level !== "lead") return defaults;
   const target = scope(role.scope === "university" ? U : CENTRAL, role.sector === "none" ? null : S, role.team);
-  return [...defaults, ...rights(["events.create", "events.edit", "events.delete"], target)];
+  const contributionTarget=roleId==="sahwa-lead"?scope():roleId==="women-sector-lead"?women:roleId.startsWith("university-")&&role.team==="university-team"?campus:target;
+  const withAchievements=[...defaults,...rights(["achievements.manage"],contributionTarget)];
+  return defaults.some(([key])=>key==="events.create")?withAchievements:[...withAchievements,...rights(["events.create","events.edit","events.delete"],target)];
 }
 
 function fill(template, assignment) {

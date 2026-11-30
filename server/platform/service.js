@@ -277,6 +277,7 @@ export function workspaceData(actor) {
     add("posts.publish", "publish", "نشر مستجد", "/team/workspace/publish");
     add("studio.use", "studio", "استوديو صحوة", "/team/workspace/studio");
   }
+  add("achievements.manage","achievements","التقدير والإنجازات","/team/workspace/achievements");
   if (canAny(actor, "audit.view") || canAny(actor, "settings.manage"))
     tools.push({ id: "audit", title: "سجل التغييرات", href: "/team/admin" });
   if(!isGlobalAdmin(actor)&&mediaIssueAccess(actor).view){
