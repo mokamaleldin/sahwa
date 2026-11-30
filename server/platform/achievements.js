@@ -1,6 +1,6 @@
 import {randomUUID} from "node:crypto";
 import {getSql} from "../db.js";
-import {TeamError,UUID,text} from "../team-data.js";
+import {TeamError,UUID} from "../team-data.js";
 import {can,canAny,assignmentTarget} from "./access.js";
 import {CENTRAL,sectorForGender,TEAM_TITLES} from "../../shared/platform-roles.js";
 import {todayInIstanbul} from "../../shared/team-options.js";
@@ -16,16 +16,23 @@ export function allowedAchievementUnits(actor,person,assignments){
  for(const t of targets){const u={university:t.university||CENTRAL,sector:t.sector||null,team:t.team||null};if(can(actor,"achievements.manage",u)){const key=JSON.stringify(u);units.set(key,{key,...u,title:unitTitle(u)});}}
  return [...units.values()];
 }
+// Choose an actual permitted destination; never accept a client-supplied scope.
+export function contributionUnit(units,category){
+ const teams={media:["media"],relations:["central-relations","university-relations"],technology:["technology"],finance:["finance"],programs:["central-activities","internal-activities"],competitions:["central-activities","internal-activities"],teams:["university-team","women-sector","leadership"],leadership:["university-team","women-sector","leadership"]};
+ const preferred=teams[category]||[];
+ return [...units].sort((a,b)=>{
+   const score=u=>(preferred.includes(u.team)?100:0)+(u.team?10:0)+(u.sector?1:0);
+   return score(b)-score(a)||a.key.localeCompare(b.key);
+ })[0]||null;
+}
 export function validateContribution(input){
  if(typeof input.volunteerId!=="string"||!UUID.test(input.volunteerId))fail("اختر المتطوع.");
  const recordType=input.recordType;
  if(!["work","honor"].includes(recordType))fail("اختر نوع التسجيل.");
  const categories=recordType==="work"?WORK_CATEGORIES:HONORS;
  if(!Object.hasOwn(categories,input.category))fail("اختر نوع المساهمة أو الوسام.");
- const title=text(input,"title",recordType==="honor"?"سبب التقدير":"عنوان المساهمة",160,true).replace(/\s+/g," ");
- const date=text(input,"date","التاريخ",10,true);
- if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date||date>todayInIstanbul())fail("أدخل تاريخًا صحيحًا لا يتجاوز اليوم.");
- return {recordType,category:input.category,title,date,note:text(input,"note","الملاحظات",600),volunteerId:input.volunteerId};
+ // Only category and recipient are supplied by the manager. Date is Istanbul-local.
+ return {recordType,category:input.category,title:categories[input.category],date:todayInIstanbul(),note:"",volunteerId:input.volunteerId};
 }
 const F=`c.id,c.volunteer_id AS "volunteerId",c.record_type AS "recordType",c.category,c.title,c.occurred_on::text AS date,c.unit,c.note,c.approved_by AS "approvedBy",c.approved_at AS "approvedAt",c.revoked_at AS "revokedAt"`;
 export function createAchievementStore(getClient=getSql){
