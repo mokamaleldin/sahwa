@@ -10,14 +10,14 @@ const loadImage=(src:string)=>new Promise<HTMLImageElement>((resolve,reject)=>{c
 export default function ContributionCertificate({name,title,date,role,female,kind,back}:Props){
  const canvas=useRef<HTMLCanvasElement>(null),[template,setTemplate]=useState<string|null>(null),[photo,setPhoto]=useState<string|null>(null),[loading,setLoading]=useState(true),[ready,setReady]=useState(false),[error,setError]=useState("");
  useEffect(()=>{const c=new AbortController();void teamRequest<{template:{data:string}|null}>({signal:c.signal},"/api/achievement-certificate-template").then(r=>setTemplate(r.template?.data||null)).catch(e=>{if(!c.signal.aborted)setError(e.message);}).finally(()=>{if(!c.signal.aborted)setLoading(false);});return()=>c.abort();},[]);
- useEffect(()=>{if(!template)return;let cancelled=false;setReady(false);void (async()=>{try{
+ useEffect(()=>{if(!template||loading)return;let cancelled=false;setReady(false);void (async()=>{try{
   await document.fonts.load('400 72px "IBM Plex Sans Arabic"');
   const [bg,portrait]=await Promise.all([loadImage(template),photo?loadImage(photo):Promise.resolve(null)]);
   if(cancelled)return;const ctx=canvas.current?.getContext("2d");if(!ctx)return;
   ctx.fillStyle="#fff";ctx.fillRect(0,0,W,H);ctx.drawImage(bg,0,0,W,H);
   ctx.fillStyle=COLOR;ctx.textAlign="center";ctx.textBaseline="middle";ctx.direction="rtl";
   const line=(text:string,x:number,y:number,px:number,max:number,underline=false)=>{
-    let size=px;ctx.font=size+'px "IBM Plex Sans Arabic"';while(ctx.measureText(text).width>max&&size>30){size-=2;ctx.font=size+'px "IBM Plex Sans Arabic"';}
+    let size=px;ctx.font=size+'px "IBM Plex Sans Arabic", Arial, sans-serif';while(ctx.measureText(text).width>max&&size>30){size-=2;ctx.font=size+'px "IBM Plex Sans Arabic", Arial, sans-serif';}
     ctx.fillText(text,x,y,max);if(underline){const width=Math.min(max,ctx.measureText(text).width);ctx.strokeStyle=COLOR;ctx.lineWidth=2.5;ctx.beginPath();ctx.moveTo(x-width/2,y+size*.55);ctx.lineTo(x+width/2,y+size*.55);ctx.stroke();}
   };
   line("تتقدم أسرة صحوة بخالص الشكر والتقدير إلى "+(female?"المتطوعة":"المتطوع"),W/2,H*.451,73,W*.76);
@@ -33,7 +33,7 @@ export default function ContributionCertificate({name,title,date,role,female,kin
   const [y,m,d]=date.split("-");line("التاريخ: "+[d,m,y].join("/").replace(/[0-9]/g,c=>"٠١٢٣٤٥٦٧٨٩"[Number(c)]),W*.772,H*.837,56,W*.25,true);
   if(portrait){const x=W*.24,y=H*.864,r=H*.07;ctx.save();ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.clip();const scale=Math.max(r*2/portrait.width,r*2/portrait.height);ctx.drawImage(portrait,x-portrait.width*scale/2,y-portrait.height*scale/2,portrait.width*scale,portrait.height*scale);ctx.restore();ctx.beginPath();ctx.arc(x,y,r+3,0,Math.PI*2);ctx.strokeStyle="#bc914e";ctx.lineWidth=5;ctx.stroke();}
   if(!cancelled){setReady(true);setError("");}
- }catch(e){if(!cancelled)setError(e instanceof Error?e.message:"تعذر إعداد الشهادة.");}})();return()=>{cancelled=true;};},[template,photo,name,title,date,role,female,kind]);
+ }catch(e){if(!cancelled)setError(e instanceof Error?e.message:"تعذر إعداد الشهادة.");}})();return()=>{cancelled=true;};},[template,loading,photo,name,title,date,role,female,kind]);
  async function download(){try{if(!canvas.current||!ready)return;const jpeg=await new Promise<Blob>((resolve,reject)=>canvas.current!.toBlob(b=>b?resolve(b):reject(Error("تعذر إنشاء الملف.")),"image/jpeg",.97));const pdf=jpegCertificatePdf(new Uint8Array(await jpeg.arrayBuffer()),W,H),url=URL.createObjectURL(pdf);const a=document.createElement("a");a.href=url;a.download="صحوة - شهادة "+name.replace(/[\\/:*?"<>|]/g,"")+".pdf";a.click();window.setTimeout(()=>URL.revokeObjectURL(url),30000);}catch(e){setError(e instanceof Error?e.message:"تعذر تنزيل الشهادة.");}}
  async function choosePhoto(e:ChangeEvent<HTMLInputElement>){const file=e.target.files?.[0];e.target.value="";if(!file)return;if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>5*1024*1024){setError("اختر صورة JPG أو PNG أو WebP أقل من 5 ميغابايت.");return;}const reader=new FileReader();reader.onload=()=>setPhoto(String(reader.result));reader.onerror=()=>setError("تعذر قراءة الصورة.");reader.readAsDataURL(file);}
  return <><div className="flex flex-wrap items-center gap-2 mb-4"><Link href={back} className="team-button team-button-secondary">العودة</Link><button type="button" className="team-button" disabled={!ready} onClick={()=>void download()}><Download size={17}/>تنزيل PDF</button><button type="button" className="team-button team-button-secondary" disabled={!ready} onClick={()=>window.print()}><Printer size={17}/>طباعة</button></div>

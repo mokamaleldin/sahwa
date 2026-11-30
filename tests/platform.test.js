@@ -849,3 +849,18 @@ test("verified event execution team counts each person once, hides the team from
  const visible=await (await events(req("events","GET",undefined,lead.cookie))).json();assert.equal(visible.events.find(e=>e.id===saved.id).contributionTeam,undefined);
  const edit=await events(req("events","PUT",{id:saved.id,revision:saved.revision,event:{...saved},contributionIds:[]},owner));assert.equal(edit.status,200);assert.equal((await s.personRecords(false,lead.id)).length,0);
 });
+
+test("only the owner can adopt a certificate template and an active account can read it",async()=>{
+ const {createCertificateTemplateHandler}=await import("../server/certificate-template-api.js");
+ const handler=createCertificateTemplateHandler({teamStore:store,platformStore:platform});
+ const owner=cookieOf(await handlers().auth(req("auth","POST",{identifier:sharedEmail,password:sharedPassword})));
+ const lead=await member("مسؤول الإعلام",{roles:[{roleId:"media-lead"}]});
+ const png=Buffer.alloc(33);Buffer.from("89504e470d0a1a0a","hex").copy(png);png.writeUInt32BE(13,8);png.write("IHDR",12,"ascii");png.writeUInt32BE(2106,16);png.writeUInt32BE(1489,20);
+ const template="data:image/png;base64,"+png.toString("base64");
+ assert.equal((await handler(req("achievement-certificate-template"))).status,401);
+ assert.equal((await handler(req("achievement-certificate-template","POST",{template},lead.cookie))).status,403);
+ assert.equal((await handler(req("achievement-certificate-template","POST",{template},owner))).status,200);
+ const data=await (await handler(req("achievement-certificate-template","GET",undefined,lead.cookie))).json();assert.equal(data.canEdit,false);assert.equal(data.template.width,2106);
+ const sandbox=await member("تجريبي",{isTest:true});const testData=await (await handler(req("achievement-certificate-template","GET",undefined,sandbox.cookie))).json();assert.equal(testData.template,null);
+ assert.equal((await db.query("SELECT count(*)::int AS n FROM sahwa_audit_log WHERE action='achievement.certificate-template'")).rows[0].n,1);
+});
