@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Award, KeyRound, Loader2, Save, UserRound } from "lucide-react";
+import { KeyRound, Loader2, Save, UserRound } from "lucide-react";
 import PageHeading from "../../components/shared/PageIdentity";
 import TeamComboField, { type ComboGroup, type ComboOption } from "../../components/Team/TeamComboField";
 import { teamRequest } from "../../lib/team";
@@ -16,6 +16,7 @@ import {
   todayInIstanbul,
 } from "../../../shared/team-options.js";
 import ProfileEditor from "./ProfileEditor";
+import AchievementJourney from "./AchievementJourney";
 
 interface Profile {
   handle: string | null;
@@ -365,21 +366,6 @@ function OwnerNameSection({ initialName }: { initialName: string }) {
   );
 }
 
-function AchievementsSection() {
-  return (
-    <section className="platform-card" style={{ maxWidth: 640 }} aria-labelledby="achievements-heading">
-      <h2 id="achievements-heading" className="font-heading flex items-center gap-2">
-        <Award size={19} aria-hidden="true" />
-        إنجازاتي
-        <span className="platform-badge-soon">قريبًا</span>
-      </h2>
-      <p>
-        هنا ستظهر لاحقًا مشاركاتك الموثقة في الفعاليات والمشروعات، والشهادات الإلكترونية بعد اعتمادها.
-      </p>
-    </section>
-  );
-}
-
 export default function AccountHub({
   kind,
   fullName,
@@ -463,7 +449,7 @@ export default function AccountHub({
 
       {tab === "achievements" && (
         <div role="tabpanel" aria-labelledby="account-tab-achievements">
-          <AchievementsSection />
+          <AchievementJourney />
         </div>
       )}
     </>

@@ -21,7 +21,7 @@ export function createAchievementsHandler(teamStore,platformStore,achievementSto
    if(id){const person=allowed.find(p=>p.id===id);if(!person)throw forbidden();
     // Other leaders cannot see private work from unrelated units; the general administrator can.
     const rows=await achievementStore.personRecords(actor.isTest,id);
-    const visible=isGlobalAdmin(actor)?rows:rows.filter(r=>r.source==="manual"&&can(actor,"achievements.manage",r.unit));
+    const visible=isGlobalAdmin(actor)?rows:rows.filter(r=>can(actor,"achievements.manage",r.unit));
     return json({person,records:visible.map(r=>({...r,canRevoke:r.source==="manual"&&can(actor,"achievements.manage",r.unit)})),complete:isGlobalAdmin(actor),summary:journey(visible)});
    }
    return json({people:allowed});

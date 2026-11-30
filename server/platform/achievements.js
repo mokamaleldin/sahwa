@@ -1,10 +1,10 @@
 import {randomUUID} from "node:crypto";
 import {getSql} from "../db.js";
 import {TeamError,UUID,text} from "../team-data.js";
-import {can,canAny,assignmentTarget,isGlobalAdmin} from "./access.js";
+import {can,canAny,assignmentTarget} from "./access.js";
 import {CENTRAL,sectorForGender,TEAM_TITLES} from "../../shared/platform-roles.js";
-import {todayInIstanbul,normalizeSearch} from "../../shared/team-options.js";
-import {WORK_CATEGORIES,HONORS,journey} from "../../shared/achievements.js";
+import {todayInIstanbul} from "../../shared/team-options.js";
+import {WORK_CATEGORIES,HONORS} from "../../shared/achievements.js";
 const fail=(s,status=400)=>{throw new TeamError(s,status);};
 export function achievementManager(actor){return (actor.kind==="owner"||actor.status==="نشط")&&canAny(actor,"achievements.manage");}
 export function unitTitle(u){return [u.university===CENTRAL?"مركزي":u.university||"صحوة",u.sector==="youth"?"الشباب":u.sector==="women"?"الطالبات":"",TEAM_TITLES[u.team]||""].filter(Boolean).join(" — ");}
@@ -36,7 +36,7 @@ export function createAchievementStore(getClient=getSql){
     q(`SELECT ${F} FROM sahwa_contributions c WHERE is_test=$1 AND volunteer_id=$2 AND revoked_at IS NULL`,[isTest,id]),
     q(`SELECT e.id,e.title,e.event_date::text AS date,e.university,e.sector,e.team,p->>'role' AS role FROM sahwa_events e CROSS JOIN LATERAL jsonb_array_elements(e.contribution_team) AS p WHERE e.is_test=$1 AND p->>'id'=$2::text AND e.event_date IS NOT NULL AND e.event_date<=CURRENT_DATE AND e.progress='completed'`,[isTest,id])
    ]);
-   return [...manual.map(r=>({...r,source:"manual",unitTitle:unitTitle(r.unit)})),...events.map(e=>({id:e.id,title:e.title,date:e.date,role:e.role,recordType:"work",category:"event",source:"event",unitTitle:unitTitle(e)}))];
+   return [...manual.map(r=>({...r,source:"manual",unitTitle:unitTitle(r.unit)})),...events.map(e=>({id:e.id,title:e.title,date:e.date,role:e.role,recordType:"work",category:"event",source:"event",unit:{university:e.university||CENTRAL,sector:e.sector,team:e.team},unitTitle:unitTitle({...e,university:e.university||CENTRAL})}))];
   },
   async one(isTest,id){return (await q(`SELECT ${F} FROM sahwa_contributions c WHERE is_test=$1 AND id=$2`,[isTest,id]))[0]||null;},
   async create(actor,record,unit){
