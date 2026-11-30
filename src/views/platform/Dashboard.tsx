@@ -231,7 +231,6 @@ function RoleCard({ role }: { role: DashboardRole }) {
           </Link>
         </div>
       </details>
-      {role.text.status && <p className="platform-muted">حالة النص في اللائحة: {role.text.status}</p>}
       {role.text.needsApproval && (
         <p className="platform-notice">
           لا يوجد نص مستقل لهذا الدور في الباب الثاني؛ يُعرض تعريف المتطوع العام إلى أن يُعتمد الربط.
