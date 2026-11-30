@@ -2,7 +2,7 @@ import {requireActor,forbidden} from "./platform/session.js";
 import {json,readInput,errorResponse} from "./http.js";
 import {TeamError,UUID,text} from "./team-data.js";
 import {can,isGlobalAdmin} from "./platform/access.js";
-import {achievementManager,allowedAchievementUnits,validateContribution} from "./platform/achievements.js";
+import {achievementManager,allowedAchievementUnits,validateContribution,contributionUnit} from "./platform/achievements.js";
 import {journey} from "../shared/achievements.js";
 export function createAchievementsHandler(teamStore,platformStore,achievementStore){
  return async request=>{try{
@@ -36,8 +36,8 @@ export function createAchievementsHandler(teamStore,platformStore,achievementSto
   }
   if(input.action!=="record")throw new TeamError("الإجراء غير معروف.");
   const record=validateContribution(input),person=allowed.find(p=>p.id===record.volunteerId);
-  const unit=person?.units.find(u=>u.key===input.unitKey);
-  if(!unit)throw forbidden("اختر متطوعًا وجهة ضمن نطاق مسؤوليتك.");
+  const unit=contributionUnit(person?.units||[],record.category);
+  if(!unit)throw forbidden("اختر متطوعًا ضمن نطاق مسؤوليتك.");
   const id=await achievementStore.create(actor,record,{university:unit.university,sector:unit.sector,team:unit.team});
   return json({id},201);
  }catch(e){return errorResponse(e);}};

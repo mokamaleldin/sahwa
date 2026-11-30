@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
 import {journey} from "../shared/achievements.js";
 import {testDatabase,person} from "./helpers/database.js";
-import {createAchievementStore,allowedAchievementUnits,validateContribution} from "../server/platform/achievements.js";
+import {createAchievementStore,allowedAchievementUnits,validateContribution,contributionUnit} from "../server/platform/achievements.js";
+import {todayInIstanbul} from "../shared/team-options.js";
 import {buildPermissions} from "../server/platform/access.js";
 const actor=(role,university=null,sector=null)=>{const a={kind:role?"account":"owner",status:"نشط",isTest:false,volunteerId:role?randomUUID():null,fullName:"المسؤول",assignments:role?[{roleId:role,university,sector}]:[],grants:[]};a.permissions=buildPermissions(a);return a;};
 test("milestones count work only and an event lead counts once",()=>{
@@ -26,4 +27,14 @@ test("manual work and honors are deduplicated, audited, revocable and realm-isol
  await s.revoke(owner,id,"تصحيح");assert.equal(journey(await s.personRecords(false,p.id)).total,0);assert.ok((await s.one(false,id)).revokedAt);
  assert.equal((await db.query("SELECT count(*)::int AS n FROM sahwa_audit_log WHERE action LIKE 'achievement.%'")).rows[0].n,3);
  }finally{await db.close();}
+});
+
+test("simple record uses server date, fixed title and empty note, and auto-selects a permitted unit",()=>{
+ const id=randomUUID(),record=validateContribution({volunteerId:id,recordType:"work",category:"media",title:"forged",date:"2020-01-01",note:"forged"});
+ assert.equal(record.title,"الإعلام المركزي");assert.equal(record.date,todayInIstanbul());assert.equal(record.note,"");
+ const campus={key:"a",university:"استنيا",sector:"women",team:"internal-activities"},media={key:"b",university:"*central*",sector:null,team:"media"};
+ assert.equal(contributionUnit([campus,media],"media"),media);
+ assert.equal(contributionUnit([campus],"media"),campus);
+ assert.equal(contributionUnit([],"media"),null);
+ assert.throws(()=>validateContribution({volunteerId:id,recordType:"honor",category:"fake"}));
 });
