@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Loader2, Trash2 } from "lucide-react";
 import { TEAM_TITLES } from "../../../shared/platform-roles.js";
 import TeamDialog from "./TeamDialog";
+import TeamComboField from "./TeamComboField";
 import type {
   SahwaEvent,
   SahwaEventInput,
@@ -46,6 +47,12 @@ export default function EventForm({
   const [responsible, setResponsible] = useState(
     event?.responsibleId || (event?.responsible ? "__legacy__" : ""),
   );
+  const responsibleOptions = [
+    { id: "", title: "بدون مسؤول محدد" },
+    ...(event?.responsible && !event.responsibleId ? [{ id: "__legacy__", title: event.responsible, status: "مسجل سابقًا" }] : []),
+    ...(event?.responsibleId && !volunteers.some(p => p.id === event.responsibleId) ? [{ id: event.responsibleId, title: event.responsible || "المسؤول المسجل سابقًا", status: "مسجل سابقًا" }] : []),
+    ...volunteers.map(person => ({ id: person.id, title: person.fullName, status: [person.university, person.status !== "نشط" ? person.status : ""].filter(Boolean).join(" — ") })),
+  ];
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [confirm, setConfirm] = useState(false);
@@ -113,30 +120,18 @@ export default function EventForm({
                 }
               />
             </label>
-            <label className="team-field">
-              <span>
-                المسؤول عنها <small>اختياري</small>
-              </span>
-              <select
-                value={responsible}
-                onChange={(e) => setResponsible(e.target.value)}
-              >
-                <option value="">بدون مسؤول محدد</option>
-                {event?.responsible && !event.responsibleId && (
-                  <option value="__legacy__">
-                    {event.responsible} — مسجل سابقًا
-                  </option>
-                )}
-                {volunteers.map((person) => (
-                  <option key={person.id} value={person.id}>
-                    {person.fullName} — {person.university}
-                  </option>
-                ))}
-              </select>
-              {!volunteers.length && (
-                <small>يمكن تحديد المسؤول بعد إضافة المتطوعين إلى السجل.</small>
-              )}
-            </label>
+            <TeamComboField
+              label="المسؤول عنها"
+              optional
+              value={responsibleOptions.find(p => p.id === responsible)?.title || ""}
+              selectedId={responsible}
+              onChange={() => {}}
+              onSelectOption={option => setResponsible(option.id)}
+              groups={[{ options: responsibleOptions }]}
+              placeholder="ابحث باسم المتطوع"
+              allowCustom={false}
+              listLabel="المسؤولون عن الفعاليات"
+            />
             <label className="team-field">
               <span>
                 عدد الحضور <small>اختياري</small>

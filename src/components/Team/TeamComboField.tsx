@@ -33,6 +33,8 @@ export default function TeamComboField({
   closeLabel,
   hint,
   allowCustom = true,
+  selectedId,
+  onSelectOption,
 }: {
   label: string;
   name?: string;
@@ -52,6 +54,8 @@ export default function TeamComboField({
   closeLabel?: string;
   hint?: string;
   allowCustom?: boolean;
+  selectedId?: string;
+  onSelectOption?: (option: ComboOption) => void;
 }) {
   const id = useId();
   const hintId = hint ? `${id}-hint` : undefined;
@@ -91,7 +95,7 @@ export default function TeamComboField({
   const options = filteredGroups.flatMap((group) => group.options);
   if (custom) options.push(custom);
   const current = options[active];
-  const selected = findExact(value);
+  const selected = selectedId !== undefined ? allOptions.find(option => option.id === selectedId) : findExact(value);
   const activeId = open && current ? `${id}-${current.id}` : undefined;
 
   useEffect(() => {
@@ -122,7 +126,8 @@ export default function TeamComboField({
   }
 
   function choose(option: ComboOption) {
-    onChange(option.title);
+    if (onSelectOption) onSelectOption(option);
+    else onChange(option.title);
     setOpen(false);
     setActive(-1);
   }
@@ -208,7 +213,7 @@ export default function TeamComboField({
           aria-describedby={hintId}
           autoComplete="off"
           maxLength={maxLength}
-          value={value}
+          value={onSelectOption && open ? query : value}
           placeholder={placeholder}
           onFocus={showAll}
           onClick={() => {
@@ -216,7 +221,7 @@ export default function TeamComboField({
           }}
           onChange={(event) => {
             measurePlacement();
-            onChange(event.target.value);
+            if (!onSelectOption) onChange(event.target.value);
             setQuery(event.target.value);
             setActive(-1);
             setOpen(true);
@@ -262,6 +267,7 @@ export default function TeamComboField({
               ),
             )}
           {open && custom && renderOption(custom)}
+          {open && !options.length && <p className="team-combo-group">لا توجد نتائج مطابقة</p>}
         </div>
       </div>
       {hint && <small id={hintId}>{hint}</small>}

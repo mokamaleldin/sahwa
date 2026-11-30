@@ -818,3 +818,21 @@ test("owner can preview actual accounts read-only without impersonating their cr
  assert.equal((await account(req("account","PUT",{personal:{fullName:"x"}},owner))).status,401);
  assert.equal((await stop(owner)).status,200);
 });
+
+test("general administrator can assign inactive and archived people to historical events without exposing test records",async()=>{
+ const {auth,events}=handlers();
+ const owner=cookieOf(await auth(req("auth","POST",{identifier:sharedEmail,password:sharedPassword})));
+ const former=await member("كامليا السابقة",{gender:"بنت",status:"غير نشط",account:false});
+ const archived=await member("مسؤولة مؤرشفة",{gender:"بنت",account:false});
+ const testPerson=await member("متطوع تجريبي",{isTest:true,account:false});
+ await db.query("UPDATE sahwa_volunteers SET archived_at=now() WHERE id=$1",[archived.id]);
+ const old=await store.createEvent({title:"فعالية تاريخية",eventDate:"2025-01-01",responsibleId:null,attendance:null,notes:""},{university:null,sector:null,team:null});
+ const data=await (await events(req("events","GET",undefined,owner))).json();
+ assert.equal(data.volunteers.find(p=>p.id===former.id)?.status,"غير نشط");
+ assert.equal(data.volunteers.find(p=>p.id===archived.id)?.status,"عضو سابق — مؤرشف");
+ assert.ok(!data.volunteers.some(p=>p.id===testPerson.id));
+ const update=async(person)=>{const current=await store.eventById(old.id);return events(req("events","PUT",{id:old.id,revision:current.revision,event:{...current,responsibleId:person.id}},owner));};
+ assert.equal((await update(former)).status,200);assert.equal((await store.eventById(old.id)).responsibleId,former.id);
+ assert.equal((await update(archived)).status,200);assert.equal((await store.eventById(old.id)).responsibleId,archived.id);
+ assert.equal((await update(testPerson)).status,400);assert.equal((await store.eventById(old.id)).responsibleId,archived.id);
+});
