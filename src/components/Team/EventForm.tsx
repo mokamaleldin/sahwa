@@ -32,7 +32,7 @@ export default function EventForm({
 }) {
   const [scopeIndex, setScopeIndex] = useState(0);
   const [confirmed,setConfirmed]=useState(Boolean(event?.contributionTeam?.length));
-  const [teamIds,setTeamIds]=useState<string[]>(event?.contributionTeam?.map(p=>p.id)||[]);
+  const [teamIds,setTeamIds]=useState<string[]>(event?.contributionTeam?.filter(p=>p.role!=="lead").map(p=>p.id)||[]);
   const canApprove=event?event.canApproveContributions:scopes[scopeIndex]?.canApproveContributions;
   const [input, setInput] = useState<SahwaEventInput>(
     event
@@ -131,6 +131,7 @@ export default function EventForm({
               groups={[{ options: responsibleOptions }]}
               placeholder="ابحث باسم المتطوع"
               allowCustom={false}
+              hint="تُحتسب قيادة الفعالية تلقائيًا عند حلول تاريخها ما لم تكن مخططة أو ملغاة."
               listLabel="المسؤولون عن الفعاليات"
             />
             <label className="team-field">
@@ -170,7 +171,7 @@ export default function EventForm({
             {canApprove&&<div className="team-field-full">
               <label className="platform-check"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> توثيق فريق التنفيذ بعد انتهاء الفعالية</label>
               {confirmed&&<div className="mt-3">
-                <p className="platform-muted mb-2">يُحتسب المسؤول المحدد وأعضاء فريق التنفيذ مرة واحدة لكل شخص. لا تسجل الحضور العادي.</p>
+                <p className="platform-muted mb-2">قيادة المسؤول تُحتسب تلقائيًا. أضف هنا باقي أعضاء فريق التنفيذ، دون احتساب الحضور العادي.</p>
                 <TeamComboField label="أضف عضوًا من فريق التنفيذ" value="" onChange={()=>{}} selectedId="" onSelectOption={p=>setTeamIds(ids=>[...new Set([...ids,p.id])])} groups={[{options:responsibleOptions.filter(p=>p.id&&p.id!=="__legacy__"&&!teamIds.includes(p.id)&&p.id!==responsible)}]} allowCustom={false} placeholder="ابحث باسم العضو" listLabel="فريق التنفيذ"/>
                 <div className="platform-chips mt-2">{teamIds.filter(id=>id!==responsible).map(id=><button key={id} type="button" className="platform-chip" onClick={()=>setTeamIds(ids=>ids.filter(x=>x!==id))}>{responsibleOptions.find(p=>p.id===id)?.title||event?.contributionTeam?.find(p=>p.id===id)?.name||"عضو سابق"} ×</button>)}{responsible&&responsible!=="__legacy__"&&<span className="platform-chip platform-chip-gold">{responsibleOptions.find(p=>p.id===responsible)?.title} — قائد الفعالية</span>}</div>
               </div>}

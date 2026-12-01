@@ -847,7 +847,7 @@ test("verified event execution team counts each person once, hides the team from
  const {createAchievementStore}=await import("../server/platform/achievements.js");const sql={query:async(q,p)=>(await db.query(q,p)).rows};const s=createAchievementStore(()=>sql);
  const rows=await s.personRecords(false,lead.id);assert.equal(rows.length,1);assert.equal(rows[0].role,"lead");assert.equal((await s.personRecords(false,helper.id)).length,1);
  const visible=await (await events(req("events","GET",undefined,lead.cookie))).json();assert.equal(visible.events.find(e=>e.id===saved.id).contributionTeam,undefined);
- const edit=await events(req("events","PUT",{id:saved.id,revision:saved.revision,event:{...saved},contributionIds:[]},owner));assert.equal(edit.status,200);assert.equal((await s.personRecords(false,lead.id)).length,0);
+ const edit=await events(req("events","PUT",{id:saved.id,revision:saved.revision,event:{...saved},contributionIds:[]},owner));assert.equal(edit.status,200);assert.equal((await s.personRecords(false,lead.id)).length,1);assert.equal((await s.personRecords(false,helper.id)).length,0);
 });
 
 test("only the owner can adopt a certificate template and an active account can read it",async()=>{
