@@ -29,6 +29,8 @@ const ROLE_GROUPS = [
       "programs-member",
       "expansion-lead",
       "expansion-member",
+      "technology-lead",
+      "technology-member",
       "finance-lead",
       "archive-lead",
       "review-lead",

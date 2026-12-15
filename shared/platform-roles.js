@@ -18,6 +18,7 @@ export const ROLE_CATEGORIES = [
   { id: "media", title: "الإعلام" },
   { id: "programs", title: "البرامج والبحوث" },
   { id: "expansion", title: "التوسع والتدريب" },
+  { id: "technology", title: "التقنية والمنصة" },
   { id: "support", title: "المساندة الإدارية" },
   { id: "review", title: "المتابعة والمراجعة والتظلمات" },
   { id: "volunteering", title: "التطوع العام" },
@@ -55,6 +56,8 @@ export const PLATFORM_ROLES = [
   { id: "programs-member", number: 22, title: "عضو البرامج والبحوث", titleWomen: "عضوة البرامج والبحوث", category: "programs", level: "member", scope: "central", sector: "none", team: "programs", guide: { any: ["programs-member"] } },
   { id: "expansion-lead", number: 23, title: "مسؤول التوسع والتدريب", titleWomen: "مسؤولة التوسع والتدريب", category: "expansion", level: "lead", scope: "central", sector: "none", team: "expansion", guide: { any: ["expansion-lead"] } },
   { id: "expansion-member", number: 24, title: "عضو فريق التوسع والتدريب", titleWomen: "عضوة فريق التوسع والتدريب", category: "expansion", level: "member", scope: "central", sector: "none", team: "expansion", guide: { any: ["expansion-member"] } },
+  { id: "technology-lead", number: 25, title: "مسؤول التقنية والمنصة", titleWomen: "مسؤولة التقنية والمنصة", category: "technology", level: "lead", scope: "central", sector: "none", team: "technology", readOnly: true, guide: { any: ["technology-lead"] } },
+  { id: "technology-member", number: 26, title: "عضو الفريق التقني", titleWomen: "عضوة الفريق التقني", category: "technology", level: "member", scope: "central", sector: "none", team: "technology", readOnly: true, guide: { any: ["technology-member"] } },
 ];
 
 export const rolesById = new Map(PLATFORM_ROLES.map((role) => [role.id, role]));
@@ -89,6 +92,7 @@ export function teamKeys(assignment) {
 export const TEAM_TITLES = {
   programs: "البرامج والبحوث",
   expansion: "التوسع والتدريب",
+  technology: "التقنية والمنصة",
   leadership: "القيادة العامة",
   "women-sector": "قطاع الطالبات",
   "university-team": "فريق الجامعة",
@@ -244,6 +248,9 @@ export function roleLinks(roleId, sector) {
         { relation: "coordinates", label: "يتواصل مع", phrase: "مسؤولة قطاع الطالبات", target: "women-sector-lead" },
         { relation: "coordinates", label: "يتواصل مع", phrase: "البرامج والبحوث", target: "programs-lead" },
       ];
+    case "technology-member":
+      return [{ relation: "reports", label: "يتبع", phrase: "مسؤول التقنية والمنصة", target: "technology-lead" }];
+    case "technology-lead":
     case "finance-lead":
     case "archive-lead":
       return [{ relation: "reports", label: "يتبع إداريًا", phrase: "مسؤول صحوة", target: "sahwa-lead" }];
@@ -268,6 +275,8 @@ export const LEGACY_ROLE_MAP = {
   "programs-member": { roleId: "programs-member" },
   "expansion-lead": { roleId: "expansion-lead" },
   "expansion-member": { roleId: "expansion-member" },
+  "technology-lead": { roleId: "technology-lead" },
+  "technology-member": { roleId: "technology-member" },
   "sahwa-lead": { roleId: "sahwa-lead" },
   "women-sector-lead": { roleId: "women-sector-lead" },
   "central-youth-lead": { roleId: "central-activities-lead", sector: "youth" },

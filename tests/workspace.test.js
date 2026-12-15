@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PLATFORM_ROLES } from "../shared/platform-roles.js";
 import { buildPermissions, can, canAny } from "../server/platform/access.js";
+import { defaultRequestUnits, financeUnits } from "../server/platform/finance-policy.js";
 import { workspaceData, communityData } from "../server/platform/service.js";
 
 const campusLead = ["volunteers", "events", "publish", "studio"];
@@ -15,6 +16,7 @@ const expected = {
   "university-relations-lead": relationsLead, "central-relations-lead": relationsLead,
   "university-relations-member": ["relations", "events"], "central-relations-member": ["relations", "events"],
   "programs-lead": ["programs", "volunteers", "inbox", "events"], "programs-member": ["programs", "events"],
+  "technology-lead": ["volunteers", "events"], "technology-member": ["volunteers", "events"],
   "expansion-lead": ["expansion", "volunteers", "events"], "expansion-member": ["expansion", "events"],
   "media-lead": ["volunteers", "inbox", "studio", "events","media-issues"], "media-member": ["events","media-issues"],
   "finance-lead": ["finance","finance-requests","finance-ledger","finance-permissions"], "archive-lead": ["events"], "review-lead": ["volunteers","complaints","warnings"], "review-member": ["complaints","warnings"],
@@ -32,10 +34,10 @@ for (const role of PLATFORM_ROLES) {
   for (const status of ["نشط", "غير نشط", "متوقف مؤقتًا"]) {
     test(`workspace and operational permissions: ${role.id} / ${status}`, () => {
       const actor = member(role, status, status === "نشط" ? [] : [{id:"delegation",permission:"events.create",effect:"allow"}]);
-      assert.deepEqual(workspaceData(actor).map((t) => t.id).sort(), [...(status === "نشط" ? [...expected[role.id],...(role.level==="lead"&&!["finance-lead","review-lead"].includes(role.id)?["achievements"]:[])] : ["events"])].sort());
+      assert.deepEqual(workspaceData(actor).map((t) => t.id).sort(), [...(status === "نشط" ? [...expected[role.id],...(role.level==="lead"&&!["finance-lead","review-lead","technology-lead"].includes(role.id)?["achievements"]:[])] : ["events"])].sort());
       for (const key of ["community.view","guide.view","forms.submit","directory.view","profile.edit"]) assert.ok(can(actor,key),key);
       assert.ok(can(actor,"events.view"));
-      assert.equal(canAny(actor,"events.create"), status === "نشط" && role.level === "lead" && !["programs", "expansion", "review"].includes(role.team));
+      assert.equal(canAny(actor,"events.create"), status === "نشط" && role.level === "lead" && !["programs", "expansion", "review", "technology"].includes(role.team));
       if (status !== "نشط") {
         for (const key of ["roles.assign","events.edit","relations.edit","forms.review","permissions.manage","accounts.create","events.create","studio.use"]) assert.equal(canAny(actor,key),false,key);
       }
@@ -109,4 +111,23 @@ test("review members keep two tools alongside general volunteer status and retai
   const tools = workspaceData(actor).map(t=>t.id);
   assert.ok(tools.includes("media-issues") && tools.includes("complaints") && tools.includes("warnings"));
   assert.ok(!tools.includes("volunteers"));
+});
+
+test("technology roles link to the safe directory and receive no management or finance defaults", () => {
+  for (const id of ["technology-lead", "technology-member"]) {
+    const actor = member(PLATFORM_ROLES.find(r => r.id === id), "نشط");
+    assert.deepEqual(workspaceData(actor).map(t => t.href), ["/team/people", "/team/events"]);
+    assert.deepEqual(defaultRequestUnits(actor, financeUnits()), []);
+    for (const key of ["volunteers.view", "volunteers.edit", "roles.assign", "accounts.view", "accounts.create",
+      "events.edit", "events.manage", "events.publish", "events.delete", "achievements.manage", "forms.review"])
+      assert.equal(canAny(actor, key), false, key);
+
+    actor.grants.push({id:"directory", permission:"directory.view", effect:"deny"});
+    actor.permissions = buildPermissions(actor);
+    assert.deepEqual(workspaceData(actor).map(t => t.href), ["/team/events"]);
+    actor.assignments.push({roleId:"programs-lead", university:null, sector:null});
+    actor.permissions = buildPermissions(actor);
+    assert.deepEqual(workspaceData(actor).filter(t => t.id === "volunteers").map(t => t.href), ["/team/volunteers"]);
+    assert.deepEqual(defaultRequestUnits(actor, financeUnits()).map(u => u.id), ["c:programs"]);
+  }
 });

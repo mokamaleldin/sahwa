@@ -21,7 +21,10 @@ export function financeUnits(people=[],projects=[]){
 export function defaultRequestUnits(actor,units){
  if(actor.kind==="owner")return units.filter(u=>u.id==="c:leadership");
  if(actor.kind!=="account"||actor.status!=="نشط"||!canAny(actor,"forms.submit"))return [];
- const allowed=new Set((actor.assignments||[]).filter(a=>roleById(a.roleId)?.level==="lead").map(assignmentUnit));
+ const allowed = new Set((actor.assignments || []).filter(a => {
+   const role = roleById(a.roleId);
+   return role?.level === "lead" && !role.readOnly;
+ }).map(assignmentUnit));
  return units.filter(u=>allowed.has(u.id));
 }
 export function possibleRequestUnits(actor,units){

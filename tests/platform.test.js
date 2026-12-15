@@ -1070,3 +1070,37 @@ test("only the review chair manages the review team, without adding any other co
   assert.equal((await admin(req("admin","POST",{action:"end-role",assignmentId:assignment.id},chair.cookie))).status,200);
   assert.equal((await reviewRequest(peer,"warnings")).status,403);
 });
+
+test("technology appointments allow directory and event reading only, even for named event contacts", async () => {
+  const { admin, events, team } = handlers();
+  const owner = await ownerSession();
+  const peer = await member("زميلة من جامعة أخرى", { university:"بيلجي", gender:"بنت", account:false });
+  const outside = await member("تجريبي", { isTest:true, account:false });
+  for (const roleId of ["technology-lead", "technology-member"]) {
+    const tech = await member("متطوع تقني", { roles:[{ roleId:"central-volunteer", sector:"youth" }] });
+    const assignment = { action:"assign-role", volunteerId:tech.id, roleId };
+    assert.equal((await admin(req("admin", "POST", assignment, owner.cookie))).status, 200);
+    const actor = await currentActor(req("auth", "GET", undefined, tech.cookie), { platformStore:platform });
+    assert.ok(actor.assignments.some(a => a.roleId === roleId));
+    const directory = directoryData(actor, await loadRealm(platform, actor.isTest));
+    const card = directory.all.find(p => p.id === peer.id);
+    assert.ok(card && !directory.all.some(p => p.id === outside.id));
+    for (const key of ["phone", "birthDate", "account", "grants"]) assert.ok(!(key in card));
+    assert.ok(directory.groups.every(g => !g.canManage));
+    assert.equal((await team(req("team", "GET", undefined, tech.cookie))).status, 403);
+    assert.equal((await team(req("team", "POST", {person:person()}, tech.cookie))).status, 403);
+    assert.equal((await admin(req("admin", "POST", {...assignment, volunteerId:peer.id, roleId:"technology-member"}, tech.cookie))).status, 403);
+
+    const event = await store.createEvent({title:"لقاء الفريق", eventDate:"2026-12-01", responsibleId:tech.id, attendance:7, notes:""},
+      {university:null, sector:null, team:null});
+    const info = await (await events(req("events", "GET", undefined, tech.cookie))).json();
+    assert.equal(info.canCreate, false);
+    assert.deepEqual(info.volunteers, []);
+    const visible = info.events.find(e => e.id === event.id);
+    for (const key of ["canEdit", "canDelete", "canPublish", "canApproveContributions"]) assert.equal(visible[key], false, key);
+    for (const method of ["POST", "PUT", "DELETE"]) {
+      const input = {id:event.id, revision:event.revision, event:{...event, title:"تعديل"}};
+      assert.equal((await events(req("events", method, input, tech.cookie))).status, 403, method);
+    }
+  }
+});

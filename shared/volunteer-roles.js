@@ -33,7 +33,7 @@ export const VOLUNTEER_ROLE_GROUPS = [
     roles: [
       { id: "expansion-lead", title: "مسؤول التوسع والتدريب" },
       { id: "expansion-member", title: "عضو فريق التوسع والتدريب" },
-      { id: "technology-lead", title: "المسؤول التقني", keywords: "التقنية والمنصة" },
+      { id: "technology-lead", title: "مسؤول التقنية والمنصة", keywords: "المسؤول التقني" },
       { id: "technology-member", title: "عضو الفريق التقني", keywords: "التقنية والمنصة" },
       { id: "programs-lead", title: "مسؤول البرامج والبحوث", keywords: "البرامج والأبحاث" },
       { id: "programs-member", title: "عضو البرامج والبحوث", keywords: "البرامج والأبحاث الفريق العلمي والبحثي" },
@@ -81,6 +81,7 @@ export function roleSearchText(value) {
 }
 
 const rolesByTitle = new Map(roles.map((role) => [roleSearchText(role.title), role]));
+rolesByTitle.set(roleSearchText("المسؤول التقني"), volunteerRolesById.get("technology-lead"));
 export const roleForTitle = (title) => rolesByTitle.get(roleSearchText(title));
 
 export function roleForVolunteer(person) {
