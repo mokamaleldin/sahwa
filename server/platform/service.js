@@ -10,7 +10,7 @@ import {
   sectorForGender,
   teamKeys,
 } from "../../shared/platform-roles.js";
-import { can, canAny, scopesFor, volunteerTargets, assignmentTarget, mayAssignRole, isGlobalAdmin, mediaIssueAccess } from "./access.js";
+import { COMMITTEES, committeeAccess, can, canAny, scopesFor, volunteerTargets, assignmentTarget, mayAssignRole, isGlobalAdmin, mediaIssueAccess } from "./access.js";
 
 export function scopeLabel(assignment) {
   const role = roleById(assignment.roleId);
@@ -261,6 +261,10 @@ export function workspaceData(actor) {
     if (canAny(actor, permission) && canAny(actor, page)) tools.push({ id, title, href });
   };
   add("volunteers.view", "volunteers", canAny(actor, "permissions.manage") ? "إدارة المتطوعين والحسابات" : "إدارة فريقي وحساباته", "/team/volunteers", "volunteers.open");
+  for (const team of COMMITTEES) {
+    if (committeeAccess(actor, team).view)
+      tools.push({ id: team, title: TEAM_TITLES[team], href: "/team/workspace/" + team });
+  }
   add("events.view", "events", "سجل الفعاليات", "/team/events", "events.open");
   if ((canAny(actor, "relations.view") || canAny(actor, "relations.create")) && canAny(actor, "relations.open"))
     tools.push({ id: "relations", title: "سجل العلاقات", href: "/team/relations" });

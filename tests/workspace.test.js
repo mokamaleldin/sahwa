@@ -8,12 +8,14 @@ const campusLead = ["volunteers", "events", "publish", "studio"];
 const activityLead = [...campusLead, "inbox"];
 const relationsLead = ["volunteers", "relations", "relations-history", "inbox", "studio", "events"];
 const expected = {
-  "sahwa-lead": ["volunteers","events","relations","finance","media-issues","forms","audit"],
+  "sahwa-lead": ["volunteers","events","relations","finance","media-issues","programs","expansion","forms","audit"],
   "women-sector-lead": activityLead, "university-youth-lead": activityLead, "university-women-lead": activityLead,
   "internal-activities-lead": activityLead, "central-activities-lead": activityLead,
   "internal-activities-member": ["events"], "central-activities-member": ["events"],
   "university-relations-lead": relationsLead, "central-relations-lead": relationsLead,
   "university-relations-member": ["relations", "events"], "central-relations-member": ["relations", "events"],
+  "programs-lead": ["programs", "volunteers", "inbox", "events"], "programs-member": ["programs", "events"],
+  "expansion-lead": ["expansion", "volunteers", "inbox", "events"], "expansion-member": ["expansion", "events"],
   "media-lead": ["volunteers", "inbox", "studio", "events","media-issues"], "media-member": ["events","media-issues"],
   "finance-lead": ["finance","finance-requests","finance-ledger","finance-permissions"], "archive-lead": ["events"], "review-lead": ["events"], "review-member": ["events"],
   "university-volunteer": ["events"], "central-volunteer": ["events"],
@@ -33,7 +35,7 @@ for (const role of PLATFORM_ROLES) {
       assert.deepEqual(workspaceData(actor).map((t) => t.id).sort(), [...(status === "نشط" ? [...expected[role.id],...(role.level==="lead"&&role.id!=="finance-lead"?["achievements"]:[])] : ["events"])].sort());
       for (const key of ["community.view","guide.view","forms.submit","directory.view","profile.edit"]) assert.ok(can(actor,key),key);
       assert.ok(can(actor,"events.view"));
-      assert.equal(canAny(actor,"events.create"), status === "نشط" && role.level === "lead");
+      assert.equal(canAny(actor,"events.create"), status === "نشط" && role.level === "lead" && !["programs", "expansion"].includes(role.team));
       if (status !== "نشط") {
         for (const key of ["roles.assign","events.edit","relations.edit","forms.review","permissions.manage","accounts.create","events.create","studio.use"]) assert.equal(canAny(actor,key),false,key);
       }

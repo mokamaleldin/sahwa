@@ -51,6 +51,8 @@ export const PERMISSIONS = [
   { key: "files.view", label: "الملفات الأساسية", hidden: true },
   { key: "forms.review", label: "متابعة الطلبات الواردة" },
   { key: "forms.manage", label: "إدارة تعريفات النماذج" },
+  { key: "committee.view", label: "عرض سجل اللجنة" },
+  { key: "committee.manage", label: "إدارة سجل اللجنة" },
   {key:"media.issues.view",label:"عرض بنك القضايا الإعلامية"},
   {key:"media.issues.participate",label:"المشاركة في بنك القضايا الإعلامية"},
   {key:"media.issues.manage",label:"إدارة بنك القضايا الإعلامية"},
@@ -62,7 +64,7 @@ export const PERMISSIONS = [
 export const PERMISSION_KEYS = new Set(PERMISSIONS.map((p) => p.key));
 const BASE = PERMISSIONS.filter((p) => p.base).map((p) => p.key);
 // Never delegated by anyone but a global administrator.
-export const NON_DELEGABLE = new Set(["permissions.manage", "permissions.delegate", "settings.manage", "forms.manage", "audit.view","finance.view","finance.operate","finance.authorize","media.issues.view","media.issues.participate","media.issues.manage","achievements.manage"]);
+export const NON_DELEGABLE = new Set(["committee.view","committee.manage","permissions.manage", "permissions.delegate", "settings.manage", "forms.manage", "audit.view","finance.view","finance.operate","finance.authorize","media.issues.view","media.issues.participate","media.issues.manage","achievements.manage"]);
 
 const U = "@university";
 const S = "@sector";
@@ -84,6 +86,10 @@ const relationsLead = (target) => [
 ];
 
 const ROLE_DEFAULTS = {
+  "programs-lead": rights([...managedTeam, "forms.review", "committee.view", "committee.manage"], scope(CENTRAL, null, "programs")),
+  "programs-member": rights(["committee.view"], scope(CENTRAL, null, "programs")),
+  "expansion-lead": rights([...managedTeam, "forms.review", "committee.view", "committee.manage"], scope(CENTRAL, null, "expansion")),
+  "expansion-member": rights(["committee.view"], scope(CENTRAL, null, "expansion")),
   "sahwa-lead": PERMISSIONS.filter((p) => !p.base && p.key !== "forms.review" && p.key !== "finance.operate").map((p) => [p.key, scope()]).concat([["forms.review", scope(CENTRAL, null, "leadership")]]),
   "women-sector-lead": [
     ...rights([...managedTeam, ...activities, "events.manage", "events.delete", "forms.review", "accounts.reset", "accounts.suspend"], women),
@@ -128,6 +134,7 @@ export function roleDefaults(roleId) {
   const target = scope(role.scope === "university" ? U : CENTRAL, role.sector === "none" ? null : S, role.team);
   const contributionTarget=roleId==="sahwa-lead"?scope():roleId==="women-sector-lead"?women:roleId.startsWith("university-")&&role.team==="university-team"?campus:target;
   const withAchievements=[...defaults,...rights(["achievements.manage"],contributionTarget)];
+  if (COMMITTEES.includes(role.team)) return withAchievements;
   return defaults.some(([key])=>key==="events.create")?withAchievements:[...withAchievements,...rights(["events.create","events.edit","events.delete"],target)];
 }
 
@@ -336,4 +343,15 @@ export function mediaIssueAccess(actor){
  const target={university:CENTRAL,sector:null,team:"media"};
  const view=can(actor,"media.issues.view",target);
  return {view,participate:view&&can(actor,"media.issues.participate",target)&&!actor.preview,manage:view&&(general||actor.assignments.some(a=>a.roleId==="media-lead"))&&can(actor,"media.issues.manage",target)};
+}
+
+export const COMMITTEES = ["programs", "expansion"];
+
+export function committeeAccess(actor, team) {
+  const admin = isGlobalAdmin(actor);
+  const appointed = level => actor.assignments.some(a => a.roleId === team + "-" + level);
+  const target = scope(CENTRAL, null, team);
+  const view = COMMITTEES.includes(team) && can(actor, "committee.view", target)
+    && (admin || (actor.status === "نشط" && (appointed("lead") || appointed("member"))));
+  return { view, manage: view && !actor.preview && (admin || appointed("lead")) && can(actor, "committee.manage", target) };
 }

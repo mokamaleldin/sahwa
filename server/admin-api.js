@@ -75,7 +75,7 @@ function reviewItems(realm, people) {
       const legacy = p.roleId ? volunteerRolesById.get(p.roleId) : null;
       const clear = p.roleId ? LEGACY_ROLE_MAP[p.roleId] : null;
       const suggestion = p.roleId ? LEGACY_SUGGESTIONS[p.roleId] : null;
-      let reason = "المسمى الحالي لا يطابق أيًّا من التصنيفات العشرين بصورة واضحة.";
+      let reason = "المسمى الحالي لا يطابق أيًّا من التصنيفات المعتمدة بصورة واضحة.";
       if (clear) reason = "المطابقة تحتاج جامعة أو نوعًا (شاب/بنت) يتوافق مع الدور.";
       else if (suggestion) reason = suggestion.reason;
       return {

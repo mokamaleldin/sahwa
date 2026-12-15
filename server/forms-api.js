@@ -16,6 +16,8 @@ const ROUTE_ROLES = [
   "university-relations-lead",
   "central-relations-lead",
   "media-lead",
+  "programs-lead",
+  "expansion-lead",
   "university-youth-lead",
   "university-women-lead",
   "women-sector-lead",
