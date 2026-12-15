@@ -14,10 +14,10 @@ const text = (entryId) => {
   return entry.blocks.map((b) => (b.kind === "table" ? [...b.headers, ...b.rows.flat()].join(" ") : b.kind === "list" ? b.items.join(" ") : b.text)).join("\n");
 };
 
-test("there are exactly twenty technical roles with stable, unique ids", () => {
-  assert.equal(PLATFORM_ROLES.length, 20);
-  assert.deepEqual(PLATFORM_ROLES.map((r) => r.number), Array.from({ length: 20 }, (_, i) => i + 1));
-  assert.equal(new Set(PLATFORM_ROLES.map((r) => r.id)).size, 20);
+test("there are exactly twenty-four technical roles with stable, unique ids", () => {
+  assert.equal(PLATFORM_ROLES.length, 24);
+  assert.deepEqual(PLATFORM_ROLES.map((r) => r.number), Array.from({ length: 24 }, (_, i) => i + 1));
+  assert.equal(new Set(PLATFORM_ROLES.map((r) => r.id)).size, 24);
   assert.deepEqual(PLATFORM_ROLES.filter((r) => r.deferred).map((r) => r.number), []);
 });
 

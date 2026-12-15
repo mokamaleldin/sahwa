@@ -10,6 +10,8 @@ export const VOLUNTEER_GROUPS = [
   {id:"media",title:"الإعلام المركزي"},
   {id:"administration",title:"الإدارة المركزية"},
   {id:"central-volunteers",title:"التطوع العام المركزي"},
+  {id:"programs",title:"البرامج والبحوث"},
+  {id:"expansion",title:"التوسع والتدريب"},
   {id:"finance",title:"المالية"},
   {id:"archive",title:"التوثيق والأرشفة"},
   {id:"review",title:"المتابعة والمراجعة"},

@@ -17,6 +17,7 @@ interface Submission {
   status: string;
   statusLabel: string;
   response: string;
+  researchNotes?: string;
   revision: number;
   createdAt: string;
   submitterName: string | null;
@@ -25,6 +26,10 @@ interface Submission {
   routeTitle: string;
   routeUniversity: string | null;
 }
+
+// Central student needs still belong to the submitter’s campus for filtering.
+const campus = (s: Submission) =>
+  (s.researchNotes !== undefined ? s.submitterUniversity : s.routeUniversity) || "مركزي";
 
 function Item({
   s,
@@ -37,6 +42,7 @@ function Item({
 }) {
   const [status, setStatus] = useState(s.status);
   const [response, setResponse] = useState(s.response);
+  const [researchNotes, setResearchNotes] = useState(s.researchNotes);
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState("");
@@ -49,7 +55,7 @@ function Item({
         {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "respond", id: s.id, revision: s.revision, status, response }),
+          body: JSON.stringify({ action: "respond", id: s.id, revision: s.revision, status, response, researchNotes }),
         },
         "/api/forms",
       );
@@ -115,9 +121,16 @@ function Item({
             ))}
           </select>
         </label>
+        {researchNotes !== undefined && (
+          <label className="team-field">
+            <span>ملاحظات البحث ونتائج الاستبيانات والتوصيات <small>داخلية</small></span>
+            <small>تُحفظ مع الطلب ولا تظهر في «طلباتي» لدى المُرسل. اكتفِ بالنتائج المجمّعة دون أسماء.</small>
+            <textarea value={researchNotes} onChange={e => setResearchNotes(e.target.value)} maxLength={3000} />
+          </label>
+        )}
         <label className="team-field">
           <span>
-            رد مختصر منسوب لك <small>اختياري</small>
+            {researchNotes !== undefined ? "الرد الذي سيظهر لصاحب الطلب" : "رد مختصر منسوب لك"} <small>اختياري</small>
           </span>
           <textarea value={response} onChange={(e) => setResponse(e.target.value)} maxLength={1000} />
         </label>
@@ -188,7 +201,7 @@ export default function FormsInbox() {
     [data],
   );
   const universities = useMemo(
-    () => [...new Set((data?.submissions || []).map((s) => s.routeUniversity || "مركزي"))],
+    () => [...new Set((data?.submissions || []).map(campus))],
     [data],
   );
 
@@ -196,7 +209,7 @@ export default function FormsInbox() {
     if (!data) return [];
     return data.submissions.filter((s) => {
       if (formFilter !== "all" && s.form.title !== formFilter) return false;
-      if (uniFilter !== "all" && (s.routeUniversity || "مركزي") !== uniFilter) return false;
+      if (uniFilter !== "all" && campus(s) !== uniFilter) return false;
       if (onlyOpen && !["new", "reviewing"].includes(s.status)) return false;
       return true;
     });
@@ -230,7 +243,7 @@ export default function FormsInbox() {
         )
       ) : data.submissions.length ? (
         <>
-          {(formTitles.length > 1 || universities.length > 1) && (
+          {(formTitles.length > 1 || universities.length > 1 || data.submissions.some(s => s.researchNotes !== undefined)) && (
             <div className="platform-row mb-4">
               {formTitles.length > 1 && (
                 <div className="platform-tabs" role="tablist" aria-label="تصفية حسب النموذج">

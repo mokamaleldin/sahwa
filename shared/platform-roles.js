@@ -1,4 +1,4 @@
-// The twenty technical role classifications of the Sahwa platform.
+// The technical role classifications of the Sahwa platform.
 // These are platform categories, not regulation text. Each one points to the
 // verbatim entries of Chapter 2 (docs/guide/structure.md, parsed by
 // src/lib/structureParser.ts) through `guide`, and every reporting or
@@ -16,6 +16,8 @@ export const ROLE_CATEGORIES = [
   { id: "activities", title: "الأنشطة" },
   { id: "relations", title: "العلاقات العامة" },
   { id: "media", title: "الإعلام" },
+  { id: "programs", title: "البرامج والبحوث" },
+  { id: "expansion", title: "التوسع والتدريب" },
   { id: "support", title: "المساندة الإدارية" },
   { id: "review", title: "المتابعة والمراجعة والتظلمات" },
   { id: "volunteering", title: "التطوع العام" },
@@ -49,6 +51,10 @@ export const PLATFORM_ROLES = [
   // No dedicated text exists for a central volunteer. The general volunteer
   // definition is linked until a dedicated link is approved.
   { id: "central-volunteer", number: 20, title: "متطوع عام مركزي", titleWomen: "متطوعة عامة مركزية", category: "volunteering", level: "volunteer", scope: "central", sector: "required", team: "central-volunteers", guide: { any: ["membership-levels"] }, guideNeedsApproval: true },
+  { id: "programs-lead", number: 21, title: "مسؤول البرامج والبحوث", titleWomen: "مسؤولة البرامج والبحوث", category: "programs", level: "lead", scope: "central", sector: "none", team: "programs", guide: { any: ["programs-lead"] } },
+  { id: "programs-member", number: 22, title: "عضو البرامج والبحوث", titleWomen: "عضوة البرامج والبحوث", category: "programs", level: "member", scope: "central", sector: "none", team: "programs", guide: { any: ["programs-member"] } },
+  { id: "expansion-lead", number: 23, title: "مسؤول التوسع والتدريب", titleWomen: "مسؤولة التوسع والتدريب", category: "expansion", level: "lead", scope: "central", sector: "none", team: "expansion", guide: { any: ["expansion-lead"] } },
+  { id: "expansion-member", number: 24, title: "عضو فريق التوسع والتدريب", titleWomen: "عضوة فريق التوسع والتدريب", category: "expansion", level: "member", scope: "central", sector: "none", team: "expansion", guide: { any: ["expansion-member"] } },
 ];
 
 export const rolesById = new Map(PLATFORM_ROLES.map((role) => [role.id, role]));
@@ -81,6 +87,8 @@ export function teamKeys(assignment) {
 }
 
 export const TEAM_TITLES = {
+  programs: "البرامج والبحوث",
+  expansion: "التوسع والتدريب",
   leadership: "القيادة العامة",
   "women-sector": "قطاع الطالبات",
   "university-team": "فريق الجامعة",
@@ -99,6 +107,8 @@ export const TEAM_TITLES = {
 // may assign roles outside this list. Assigning still needs the
 // `roles.assign` permission over the target scope.
 export const ASSIGNABLE_BY = {
+  "programs-lead": ["programs-member"],
+  "expansion-lead": ["expansion-member"],
   "women-sector-lead": ["university-women-lead", "internal-activities-lead", "internal-activities-member", "central-activities-lead", "central-activities-member", "university-relations-lead", "university-relations-member", "media-member", "university-volunteer", "central-volunteer"],
   "university-youth-lead": ["internal-activities-lead", "internal-activities-member", "university-relations-lead", "university-relations-member", "media-member", "university-volunteer"],
   "university-women-lead": ["internal-activities-lead", "internal-activities-member", "university-relations-lead", "university-relations-member", "media-member", "university-volunteer"],
@@ -216,6 +226,23 @@ export function roleLinks(roleId, sector) {
         { relation: "coordinates", label: "يتواصل مع", phrase: "الأنشطة", target: "central-activities-lead", sector: "women" },
         { relation: "coordinates", label: "يتواصل مع", phrase: "العلاقات", target: "central-relations-lead" },
       ];
+    case "programs-member":
+      return [{ relation: "reports", label: "يتبع", phrase: "مسؤول البرامج والبحوث", target: "programs-lead" }];
+    case "programs-lead":
+      return [
+        { relation: "reports", label: "يتبع إداريًا", phrase: "مسؤول صحوة", target: "sahwa-lead" },
+        { relation: "coordinates", label: "يتواصل مع", phrase: "مسؤولة قطاع الطالبات", target: "women-sector-lead" },
+        { relation: "coordinates", label: "يتواصل مع", phrase: "مسؤولي الأنشطة الداخلية والمركزية", target: "central-activities-lead", sector: "youth" },
+        { relation: "coordinates", label: "يتواصل مع", phrase: "مسؤولي الأنشطة الداخلية والمركزية", target: "central-activities-lead", sector: "women" },
+      ];
+    case "expansion-member":
+      return [{ relation: "reports", label: "يتبع", phrase: "مسؤول التوسع والتدريب", target: "expansion-lead" }];
+    case "expansion-lead":
+      return [
+        { relation: "reports", label: "يتبع إداريًا", phrase: "مسؤول صحوة", target: "sahwa-lead" },
+        { relation: "coordinates", label: "يتواصل مع", phrase: "مسؤولة قطاع الطالبات", target: "women-sector-lead" },
+        { relation: "coordinates", label: "يتواصل مع", phrase: "البرامج والبحوث", target: "programs-lead" },
+      ];
     case "finance-lead":
     case "archive-lead":
       return [{ relation: "reports", label: "يتبع إداريًا", phrase: "مسؤول صحوة", target: "sahwa-lead" }];
@@ -236,6 +263,10 @@ export function roleLinks(roleId, sector) {
 // The sector of "required" roles comes from the alias when the alias names it,
 // otherwise from the person's recorded gender. Anything else goes to review.
 export const LEGACY_ROLE_MAP = {
+  "programs-lead": { roleId: "programs-lead" },
+  "programs-member": { roleId: "programs-member" },
+  "expansion-lead": { roleId: "expansion-lead" },
+  "expansion-member": { roleId: "expansion-member" },
   "sahwa-lead": { roleId: "sahwa-lead" },
   "women-sector-lead": { roleId: "women-sector-lead" },
   "central-youth-lead": { roleId: "central-activities-lead", sector: "youth" },

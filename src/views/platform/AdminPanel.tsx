@@ -8,11 +8,6 @@ import { roleTitle } from "../../../shared/platform-roles.js";
 import { normalizeSearch } from "../../../shared/team-options.js";
 
 type Json = Record<string, unknown>;
-const post = <T,>(body: Json) =>
-  teamRequest<T>(
-    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
-    "/api/admin",
-  );
 const get = <T,>(view: string) => teamRequest<T>({}, `/api/admin?view=${view}`);
 
 const ACTIONS: Record<string, string> = {
@@ -43,6 +38,8 @@ const ACTIONS: Record<string, string> = {
   "relation.create": "إضافة علاقة",
   "relation.edit": "تعديل علاقة",
   "relation.delete": "حذف علاقة",
+  "committee.create": "إضافة متابعة للجنة",
+  "committee.update": "تعديل متابعة اللجنة",
   "event.delete": "حذف فعالية",
   "post.publish": "نشر مستجد",
   "post.edit": "تعديل مستجد",
@@ -50,6 +47,9 @@ const ACTIONS: Record<string, string> = {
 };
 
 const DETAIL_LABELS: Record<string, string> = {
+  recordId: "معرّف السجل",
+  revision: "النسخة",
+  team: "الفريق",
   university: "الجامعة",
   sector: "القطاع",
   roleId: "الدور",
@@ -74,6 +74,12 @@ function formatDetails(details: Json) {
     .filter(([k, v]) => v !== null && v !== undefined && v !== "" && !["id", "assignmentId", "previous", "previousCount"].includes(k))
     .map(([k, v]) => {
       const label = DETAIL_LABELS[k] || k;
+      if (k === "team" && (v === "programs" || v === "expansion"))
+        return v === "programs" ? "البرامج والبحوث" : "التوسع والتدريب";
+      if (k === "kind" && typeof v === "string" && ["programs", "expansion"].includes(String(details.team))) {
+        const kinds: Record<string,string> = { programs: "بنك البرامج", campuses: "الجامعات المستهدفة" };
+        return kinds[v] || v;
+      }
       if (k === "roleId" && typeof v === "string") return `${label}: ${roleTitle(v, typeof details.sector === "string" ? details.sector : undefined)}`;
       if (k === "sector" && typeof v === "string") return `${label}: ${SECTOR_LABELS[v] || v}`;
       if (k === "active" && typeof v === "boolean") return `${label}: ${v ? "نعم" : "لا"}`;
