@@ -35,6 +35,7 @@ export default function TeamComboField({
   allowCustom = true,
   selectedId,
   onSelectOption,
+  onQueryChange,
 }: {
   label: string;
   name?: string;
@@ -56,6 +57,7 @@ export default function TeamComboField({
   allowCustom?: boolean;
   selectedId?: string;
   onSelectOption?: (option: ComboOption) => void;
+  onQueryChange?: () => void;
 }) {
   const id = useId();
   const hintId = hint ? `${id}-hint` : undefined;
@@ -221,6 +223,7 @@ export default function TeamComboField({
           }}
           onChange={(event) => {
             measurePlacement();
+            onQueryChange?.();
             if (!onSelectOption) onChange(event.target.value);
             setQuery(event.target.value);
             setActive(-1);

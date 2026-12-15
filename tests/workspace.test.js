@@ -8,7 +8,7 @@ const campusLead = ["volunteers", "events", "publish", "studio"];
 const activityLead = [...campusLead, "inbox"];
 const relationsLead = ["volunteers", "relations", "relations-history", "inbox", "studio", "events"];
 const expected = {
-  "sahwa-lead": ["volunteers","events","relations","finance","media-issues","programs","expansion","forms","audit"],
+  "sahwa-lead": ["complaints","warnings","volunteers","events","relations","finance","media-issues","programs","expansion","forms","audit"],
   "women-sector-lead": activityLead, "university-youth-lead": activityLead, "university-women-lead": activityLead,
   "internal-activities-lead": activityLead, "central-activities-lead": activityLead,
   "internal-activities-member": ["events"], "central-activities-member": ["events"],
@@ -17,7 +17,7 @@ const expected = {
   "programs-lead": ["programs", "volunteers", "inbox", "events"], "programs-member": ["programs", "events"],
   "expansion-lead": ["expansion", "volunteers", "events"], "expansion-member": ["expansion", "events"],
   "media-lead": ["volunteers", "inbox", "studio", "events","media-issues"], "media-member": ["events","media-issues"],
-  "finance-lead": ["finance","finance-requests","finance-ledger","finance-permissions"], "archive-lead": ["events"], "review-lead": ["events"], "review-member": ["events"],
+  "finance-lead": ["finance","finance-requests","finance-ledger","finance-permissions"], "archive-lead": ["events"], "review-lead": ["volunteers","complaints","warnings"], "review-member": ["complaints","warnings"],
   "university-volunteer": ["events"], "central-volunteer": ["events"],
 };
 function member(role, status, grants = []) {
@@ -32,10 +32,10 @@ for (const role of PLATFORM_ROLES) {
   for (const status of ["نشط", "غير نشط", "متوقف مؤقتًا"]) {
     test(`workspace and operational permissions: ${role.id} / ${status}`, () => {
       const actor = member(role, status, status === "نشط" ? [] : [{id:"delegation",permission:"events.create",effect:"allow"}]);
-      assert.deepEqual(workspaceData(actor).map((t) => t.id).sort(), [...(status === "نشط" ? [...expected[role.id],...(role.level==="lead"&&role.id!=="finance-lead"?["achievements"]:[])] : ["events"])].sort());
+      assert.deepEqual(workspaceData(actor).map((t) => t.id).sort(), [...(status === "نشط" ? [...expected[role.id],...(role.level==="lead"&&!["finance-lead","review-lead"].includes(role.id)?["achievements"]:[])] : ["events"])].sort());
       for (const key of ["community.view","guide.view","forms.submit","directory.view","profile.edit"]) assert.ok(can(actor,key),key);
       assert.ok(can(actor,"events.view"));
-      assert.equal(canAny(actor,"events.create"), status === "نشط" && role.level === "lead" && !["programs", "expansion"].includes(role.team));
+      assert.equal(canAny(actor,"events.create"), status === "نشط" && role.level === "lead" && !["programs", "expansion", "review"].includes(role.team));
       if (status !== "نشط") {
         for (const key of ["roles.assign","events.edit","relations.edit","forms.review","permissions.manage","accounts.create","events.create","studio.use"]) assert.equal(canAny(actor,key),false,key);
       }
@@ -98,3 +98,15 @@ test("relation managers get a separate workspace history page directly after the
 });
 
 test("media lead sees bank directly after team and events last",()=>{const actor=member(PLATFORM_ROLES.find(r=>r.id==="media-lead"),"نشط");const ids=workspaceData(actor).map(t=>t.id);assert.equal(ids[ids.indexOf("volunteers")+1],"media-issues");assert.equal(ids.at(-1),"events");});
+
+test("review members keep two tools alongside general volunteer status and retain separate operational roles", () => {
+  const actor = member(PLATFORM_ROLES.find(r => r.id === "review-member"), "نشط");
+  actor.assignments.push({roleId:"university-volunteer",university:"استنيا",sector:"youth"});
+  actor.permissions = buildPermissions(actor);
+  assert.deepEqual(workspaceData(actor).map(t=>t.id),["complaints","warnings"]);
+  actor.assignments.push({roleId:"media-member",university:null,sector:null});
+  actor.permissions = buildPermissions(actor);
+  const tools = workspaceData(actor).map(t=>t.id);
+  assert.ok(tools.includes("media-issues") && tools.includes("complaints") && tools.includes("warnings"));
+  assert.ok(!tools.includes("volunteers"));
+});
