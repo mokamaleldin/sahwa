@@ -6,7 +6,7 @@ import { normalizeSearch } from "../../../shared/team-options.js";
 import TeamDialog from "../../components/Team/TeamDialog";
 import { teamRequest } from "../../lib/team";
 
-type Complaint = { id:string; createdAt:string; sender:string|null; subject:string; details:string };
+type Complaint = { id:string; createdAt:string; sender:string; subject:string; details:string };
 type Warning = { createdAt:string; actor:string; reason:string };
 type Person = { id:string; name:string; university:string; editable:boolean; revision:number; warnings:Warning[] };
 const time = (v:string) => new Date(v).toLocaleString("ar-EG",{dateStyle:"medium",timeStyle:"short",timeZone:"Europe/Istanbul"});

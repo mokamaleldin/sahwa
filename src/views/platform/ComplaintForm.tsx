@@ -50,14 +50,14 @@ function ComplaintDialog({close, sent}: {close:()=>void; sent:()=>void}) {
   }
   return <TeamDialog title="الشكاوى والتظلمات" onClose={close} busy={busy}>
     <form className="team-form-body platform-form" onSubmit={submit}>
-      <p className="platform-muted">يرى مجلس المتابعة والمراجعة والتظلمات اسمك ونص الشكوى. إذا كانت تخص المسؤول العام، اختر اسمه أو «القيادة العامة» من القائمة حتى تُحجب عنه.</p>
+      <p className="platform-muted">يظهر اسمك ونص الشكوى لمجلس المتابعة والمراجعة والتظلمات وللمسؤول العام. إذا كانت الشكوى تخص المسؤول العام، اختر اسمه أو «القيادة العامة» من القائمة ليطّلع عليها المجلس وحده.</p>
       {targets ? <TeamComboField label="الشخص أو الجهة المعنية" placeholder="ابحث بالاسم أو الجامعة أو الجهة"
         value={selected?.title || ""} selectedId={selected?.id || ""} allowCustom={false} required
         groups={groups} onChange={() => setSelected(undefined)} onQueryChange={() => setSelected(undefined)} onSelectOption={setSelected} />
         : !error && <p role="status">جارٍ تحميل الأسماء والجهات…</p>}
       {selected && <p role="status" className="platform-muted flex gap-2 items-center">
         <LockKeyhole size={16} className="shrink-0"/>
-        {aboutGeneral ? "هذه الشكوى متاحة للمجلس فقط." : "يمكن للمسؤول العام قراءة نص الشكوى دون عرض اسمك."}
+        {aboutGeneral ? "هذه الشكوى متاحة للمجلس فقط." : "سيظهر اسمك ونص الشكوى للمجلس وللمسؤول العام."}
       </p>}
       <label className="team-field"><span>ما الذي حدث؟ *</span>
         <textarea required maxLength={3000} rows={5} name="details" placeholder="اكتب ما حدث باختصار، وتجنّب ذكر بيانات شخصية غير ضرورية." />

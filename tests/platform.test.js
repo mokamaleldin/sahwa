@@ -1001,7 +1001,7 @@ test("review council receives complaints, owner and general lead cannot see comp
   for (const general of [lead,owner]) {
     const received = await list(general);
     assert.deepEqual(received.map(c=>c.details).sort(),["شكوى أخرى","شكوى إعلام"].sort());
-    assert.ok(received.every(c=>c.sender===null));
+    assert.ok(received.every(c=>c.sender==="صاحب الطلب"), "general accounts see the sender on permitted complaints");
   }
   assert.deepEqual(await list(testPeer),[]);
   assert.equal((await reviewRequest(volunteer,"complaints")).status,403);

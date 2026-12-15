@@ -45,7 +45,7 @@ export function createReviewStore(getClient = getSql) {
     async complaints(actor) {
       const {general} = reviewAccess(actor);
       return query(`SELECT c.id,c.subject_label AS subject,c.details,c.created_at AS "createdAt",
-          CASE WHEN $2 THEN NULL ELSE sender.full_name END AS sender
+          sender.full_name AS sender
         FROM sahwa_complaints c
         JOIN sahwa_volunteers sender ON sender.id=c.submitted_by AND sender.is_test=c.is_test
         LEFT JOIN sahwa_volunteers v ON v.id=c.subject_id
