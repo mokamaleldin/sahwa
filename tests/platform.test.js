@@ -1,3 +1,5 @@
+import { createReviewHandler } from "../server/review-api.js";
+import { createReviewStore } from "../server/platform/review.js";
 import { createCommitteeHandler } from "../server/committees-api.js";
 import { createCommitteeStore } from "../server/platform/committees.js";
 import { test, before, beforeEach, after } from "node:test";
@@ -16,7 +18,7 @@ import { createPlatformStore } from "../server/platform/store.js";
 import { currentActor } from "../server/platform/session.js";
 import { loadRealm, dashboardData, directoryData } from "../server/platform/service.js";
 
-let db, store, platform, sharedHash, committees;
+let db, store, platform, sharedHash, committees, review;
 const sharedEmail = "sahwa@example.invalid";
 const sharedPassword = "shared-fixture-password";
 const PASSWORD = "Fixture-Pass-2026";
@@ -45,6 +47,7 @@ before(async () => {
   store = t.store;
   platform = createPlatformStore(() => t.sql);
   committees = createCommitteeHandler({ teamStore: store, platformStore: platform }, createCommitteeStore(() => t.sql));
+  review = createReviewHandler({teamStore:store, platformStore:platform},createReviewStore(() => t.sql));
   sharedHash = await hashPassword(sharedPassword);
   passwordHash = await hashPassword(PASSWORD);
   process.env.SAHWA_SESSION_SECRET = "test-only-secret-at-least-32-characters";
@@ -964,4 +967,106 @@ test("student needs use one research inbox, with private notes and a separate re
   assert.equal(board.records.length,0);
   const campus = await (await committees(req("committees?team=expansion","GET",undefined,expansion.cookie))).json();
   assert.deepEqual(Object.keys(campus.workflows),["campuses"]);
+});
+
+const reviewRequest = (who, view, data) => review(req("review?view="+view, data?"POST":"GET",data,who.cookie));
+const ownerSession = async () => ({cookie:cookieOf(await handlers().auth(req("auth","POST",{identifier:sharedEmail,password:sharedPassword})))});
+
+test("review council receives complaints, owner and general lead cannot see complaints about leadership", async () => {
+  const owner = await ownerSession();
+  const lead = await member("مسؤول صحوة",{roles:[{roleId:"sahwa-lead"},{roleId:"review-member"}]});
+  const chair = await member("مسؤولة المجلس",{gender:"بنت",roles:[{roleId:"review-lead"}]});
+  const peer = await member("عضو المجلس",{roles:[{roleId:"review-member"}]});
+  const volunteer = await member("صاحب الطلب");
+  const subject = await member("متطوع آخر",{account:false});
+  const testPeer = await member("عضو تجريبي",{isTest:true,roles:[{roleId:"review-member"}]});
+  const send = (type,id,details) => reviewRequest(volunteer,"form",{type,id,details,aboutGeneral:false,submittedBy:lead.id});
+  const list = async who => (await (await reviewRequest(who,"complaints")).json()).complaints;
+  const options = await (await reviewRequest(volunteer,"form")).json();
+  assert.ok(options.people.find(p=>p.id===lead.id).general);
+  assert.ok(!options.people.some(p=>p.id===testPeer.id));
+  assert.ok(!JSON.stringify(options).includes("phone"));
+  assert.equal((await send("person",testPeer.id,"تجربة")).status,400);
+  assert.equal((await send("entity","unknown","تجربة")).status,400);
+  assert.equal((await send("person",subject.id," ")).status,400);
+  for(const [kind,id,details] of [["person",lead.id,"شكوى سرية بالاسم"],["entity","leadership","شكوى سرية بالجهة"],
+    ["person",subject.id,"شكوى أخرى"],["entity","media","شكوى إعلام"]]) {
+    assert.equal((await send(kind,id,details)).status,201);
+  }
+  for (const reviewer of [chair,peer]) {
+    const received = await list(reviewer);
+    assert.equal(received.length,4);
+    assert.ok(received.every(c=>c.sender==="صاحب الطلب"));
+  }
+  for (const general of [lead,owner]) {
+    const received = await list(general);
+    assert.deepEqual(received.map(c=>c.details).sort(),["شكوى أخرى","شكوى إعلام"].sort());
+    assert.ok(received.every(c=>c.sender===null));
+  }
+  assert.deepEqual(await list(testPeer),[]);
+  assert.equal((await reviewRequest(volunteer,"complaints")).status,403);
+  await grant(volunteer.id,"review.complaints");
+  assert.equal((await reviewRequest(volunteer,"complaints")).status,403);
+  assert.equal((await db.query("SELECT id FROM sahwa_form_submissions")).rows.length,0);
+  assert.ok(!JSON.stringify(await platform.auditLog(false)).includes("شكوى سرية"));
+  await grant(peer.id,"review.complaints",{},"deny");
+  assert.equal((await reviewRequest(peer,"complaints")).status,403);
+  assert.equal((await handlers().auth(req("auth","POST",{action:"preview-start",volunteerId:chair.id},owner.cookie))).status,200);
+  assert.equal((await reviewRequest(owner,"complaints")).status,403);
+  assert.equal((await reviewRequest(owner,"warnings")).status,403);
+  await db.query("UPDATE sahwa_role_assignments SET status='ended' WHERE volunteer_id=$1 AND role_id='sahwa-lead'",[lead.id]);
+  const nextOwner = await ownerSession();
+  assert.equal((await list(nextOwner)).length,2,"leadership conflict stays protected after reassignment");
+});
+
+test("three warning slots are sequential, revision-checked and reversible with no automatic suspension", async () => {
+  const owner = await ownerSession();
+  const chair = await member("رئيس المجلس",{roles:[{roleId:"review-lead"}]});
+  const peer = await member("عضو المجلس",{roles:[{roleId:"review-member"}]});
+  const general = await member("المدير",{roles:[{roleId:"sahwa-lead"}]});
+  const target = await member("متطوع");
+  const outsider = await member("مسؤول إعلام",{roles:[{roleId:"media-lead"}]});
+  const testPerson = await member("تجريبي",{account:false,isTest:true});
+  const mutate = (who,revision,operation="issue",id=target.id,reason="سبب موثق") =>
+    reviewRequest(who,"warnings",{operation,id,revision,reason});
+  const people = async who => (await (await reviewRequest(who,"warnings")).json()).people;
+  assert.equal((await reviewRequest(outsider,"warnings")).status,403);
+  assert.equal((await mutate(outsider,0)).status,403);
+  assert.equal((await mutate(peer,0,"issue",peer.id)).status,403);
+  assert.equal((await mutate(owner,0,"issue",general.id)).status,409);
+  assert.equal((await mutate(chair,0,"issue",testPerson.id)).status,409);
+  assert.equal((await mutate(chair,0,"issue",target.id," ")).status,400);
+  assert.equal((await mutate(chair,0,"revoke")).status,409);
+  const results = await Promise.all([mutate(peer,0), mutate(chair,0)]);
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+  assert.equal((await mutate(general,1)).status,200);
+  assert.equal((await mutate(owner,2)).status,200);
+  assert.equal((await mutate(peer,3)).status,409);
+  const rows = await people(chair);
+  assert.equal(rows.find(p=>p.id===target.id).warnings.length,3);
+  assert.ok(!rows.some(p=>p.id===testPerson.id));
+  assert.ok(!JSON.stringify(rows).includes("phone"));
+  assert.equal((await platform.accountForVolunteer(target.id)).accountStatus,"active");
+  assert.equal((await mutate(chair,3,"revoke")).status,200);
+  const edited = (await people(owner)).find(p=>p.id===target.id);
+  assert.equal(edited.warnings.length,2);
+  assert.equal(edited.revision,4);
+  assert.equal((await reviewRequest(target,"warnings")).status,403);
+});
+
+test("only the review chair manages the review team, without adding any other committee role",async()=>{
+  const {team,admin}=handlers();
+  const chair=await member("مسؤول المجلس",{roles:[{roleId:"review-lead"}]});
+  const peer=await member("عضو جديد");
+  const assign = roleId => admin(req("admin","POST",{action:"assign-role",volunteerId:peer.id,roleId},chair.cookie));
+  assert.equal((await assign("review-lead")).status,403);
+  assert.equal((await assign("review-member")).status,200);
+  const listing=await (await team(req("team","GET",undefined,chair.cookie))).json();
+  assert.deepEqual(listing.meta.assignableRoles.map(r=>r.id),["review-member"]);
+  assert.ok(listing.volunteers.some(p=>p.id===peer.id));
+  assert.equal((await team(req("team","GET",undefined,peer.cookie))).status,403);
+  assert.equal((await reviewRequest(peer,"warnings")).status,200);
+  const [assignment]=await platform.assignmentsOf(peer.id);
+  assert.equal((await admin(req("admin","POST",{action:"end-role",assignmentId:assignment.id},chair.cookie))).status,200);
+  assert.equal((await reviewRequest(peer,"warnings")).status,403);
 });

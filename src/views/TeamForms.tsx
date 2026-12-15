@@ -5,6 +5,7 @@ import { ArrowUpLeft, Inbox, Loader2, Settings2 } from "lucide-react";
 import { Helmet } from "react-helmet-async";
 import Link from "next/link";
 import PageHeading from "../components/shared/PageIdentity";
+import ComplaintForm from "./platform/ComplaintForm";
 import TeamDialog from "../components/Team/TeamDialog";
 import DynamicFormFields,{readDynamicFields,type DynamicField} from "../components/Team/DynamicFormFields";
 import { teamRequest } from "../lib/team";
@@ -183,6 +184,9 @@ export default function TeamForms() {
           <>
             <div className="platform-grid platform-grid-3">
               {data.finance?.available&&<Link className="platform-card platform-tool-card text-right" href="/team/forms/finance"><h2 className="font-heading">طلب مالي</h2><p>{data.finance.description}</p><span className="team-card-action">فتح النموذج <ArrowUpLeft size={16}/></span></Link>}
+              {user?.kind === "account" && !user.preview && (
+                <ComplaintForm onSent={() => setNotice("وصلت شكواك إلى مجلس المتابعة والمراجعة والتظلمات. حفاظًا على الخصوصية، لن تظهر في قائمة طلباتي.")} />
+              )}
               {data.forms.map((form) => (
                 <button
                   key={form.id}

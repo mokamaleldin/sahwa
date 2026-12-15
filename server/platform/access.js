@@ -51,6 +51,8 @@ export const PERMISSIONS = [
   { key: "files.view", label: "الملفات الأساسية", hidden: true },
   { key: "forms.review", label: "متابعة الطلبات الواردة" },
   { key: "forms.manage", label: "إدارة تعريفات النماذج" },
+  { key: "review.complaints", label: "الاطلاع على الشكاوى والتظلمات" },
+  { key: "review.warnings", label: "متابعة إنذارات المتطوعين" },
   { key: "committee.view", label: "عرض سجل اللجنة" },
   { key: "committee.manage", label: "إدارة سجل اللجنة" },
   {key:"media.issues.view",label:"عرض بنك القضايا الإعلامية"},
@@ -64,7 +66,7 @@ export const PERMISSIONS = [
 export const PERMISSION_KEYS = new Set(PERMISSIONS.map((p) => p.key));
 const BASE = PERMISSIONS.filter((p) => p.base).map((p) => p.key);
 // Never delegated by anyone but a global administrator.
-export const NON_DELEGABLE = new Set(["committee.view","committee.manage","permissions.manage", "permissions.delegate", "settings.manage", "forms.manage", "audit.view","finance.view","finance.operate","finance.authorize","media.issues.view","media.issues.participate","media.issues.manage","achievements.manage"]);
+export const NON_DELEGABLE = new Set(["review.complaints", "review.warnings", "committee.view","committee.manage","permissions.manage", "permissions.delegate", "settings.manage", "forms.manage", "audit.view","finance.view","finance.operate","finance.authorize","media.issues.view","media.issues.participate","media.issues.manage","achievements.manage"]);
 
 const U = "@university";
 const S = "@sector";
@@ -85,7 +87,11 @@ const relationsLead = (target) => [
   ...rights([...managedTeam, "relations.view", "relations.create", "relations.edit", "relations.manage", "relations.delete", "forms.review"], target), studio,
 ];
 
+const reviewScope = scope(CENTRAL, null, "review");
+const reviewRights = ["review.complaints", "review.warnings"];
 const ROLE_DEFAULTS = {
+  "review-member": rights(reviewRights, reviewScope),
+  "review-lead": rights([...reviewRights, ...managedTeam], reviewScope),
   "programs-lead": rights([...managedTeam, "forms.review", "committee.view", "committee.manage"], scope(CENTRAL, null, "programs")),
   "programs-member": rights(["committee.view"], scope(CENTRAL, null, "programs")),
   "expansion-lead": rights([...managedTeam, "committee.view", "committee.manage"], scope(CENTRAL, null, "expansion")),
@@ -130,7 +136,7 @@ ROLE_DEFAULTS["university-women-lead"] = ROLE_DEFAULTS["university-youth-lead"];
 export function roleDefaults(roleId) {
   const defaults = ROLE_DEFAULTS[roleId] || [];
   const role = roleById(roleId);
-  if (role?.level !== "lead") return defaults;
+  if (role?.level !== "lead" || role.team === "review") return defaults;
   const target = scope(role.scope === "university" ? U : CENTRAL, role.sector === "none" ? null : S, role.team);
   const contributionTarget=roleId==="sahwa-lead"?scope():roleId==="women-sector-lead"?women:roleId.startsWith("university-")&&role.team==="university-team"?campus:target;
   const withAchievements=[...defaults,...rights(["achievements.manage"],contributionTarget)];
@@ -354,4 +360,18 @@ export function committeeAccess(actor, team) {
   const view = COMMITTEES.includes(team) && can(actor, "committee.view", target)
     && (admin || (actor.status === "نشط" && (appointed("lead") || appointed("member"))));
   return { view, manage: view && !actor.preview && (admin || appointed("lead")) && can(actor, "committee.manage", target) };
+}
+
+// A preview or permission grant never substitutes for a council appointment.
+// Anyone holding both positions keeps the general lead's restrictions.
+export function reviewAccess(actor) {
+  const assigned = role => actor.assignments.some(a => a.roleId === role);
+  const general = actor.kind === "owner" || assigned("sahwa-lead");
+  const eligible = !actor.preview && (actor.kind === "owner" ||
+    (actor.kind === "account" && actor.status === "نشط" && (general || assigned("review-lead") || assigned("review-member"))));
+  return {
+    general,
+    complaints: eligible && can(actor, "review.complaints", reviewScope),
+    warnings: eligible && can(actor, "review.warnings", reviewScope),
+  };
 }

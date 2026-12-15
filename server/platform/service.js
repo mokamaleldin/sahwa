@@ -10,7 +10,7 @@ import {
   sectorForGender,
   teamKeys,
 } from "../../shared/platform-roles.js";
-import { COMMITTEES, committeeAccess, can, canAny, scopesFor, volunteerTargets, assignmentTarget, mayAssignRole, isGlobalAdmin, mediaIssueAccess } from "./access.js";
+import { reviewAccess, COMMITTEES, committeeAccess, can, canAny, scopesFor, volunteerTargets, assignmentTarget, mayAssignRole, isGlobalAdmin, mediaIssueAccess } from "./access.js";
 
 export function scopeLabel(assignment) {
   const role = roleById(assignment.roleId);
@@ -261,6 +261,16 @@ export function workspaceData(actor) {
     if (canAny(actor, permission) && canAny(actor, page)) tools.push({ id, title, href });
   };
   add("volunteers.view", "volunteers", canAny(actor, "permissions.manage") ? "إدارة المتطوعين والحسابات" : "إدارة فريقي وحساباته", "/team/volunteers", "volunteers.open");
+  const review = reviewAccess(actor);
+  if (review.complaints) tools.push({id:"complaints",title:"الشكاوى والتظلمات",href:"/team/workspace/complaints"});
+  if (review.warnings) tools.push({id:"warnings",title:"متابعة المتطوعين",href:"/team/workspace/warnings"});
+  const reviewOnly = actor.status === "نشط" &&
+    actor.assignments.some(a => roleById(a.roleId)?.team === "review") &&
+    actor.assignments.every(a => {
+      const role = roleById(a.roleId);
+      return role?.team === "review" || role?.level === "volunteer";
+    });
+  if (reviewOnly) return tools;
   for (const team of COMMITTEES) {
     if (committeeAccess(actor, team).view)
       tools.push({ id: team, title: team === "programs" ? "بنك البرامج" : "الجامعات المستهدفة", href: "/team/workspace/" + team });
