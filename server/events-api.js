@@ -3,7 +3,7 @@ import { json, readInput, errorResponse } from "./http.js";
 import { requireActor, forbidden } from "./platform/session.js";
 import { can, canAny, denied, eventTarget, operationScopes, scopeMatches, scopesFor, volunteerTargets } from "./platform/access.js";
 import { todayInIstanbul } from "../shared/team-options.js";
-import { CENTRAL, sectorForGender } from "../shared/platform-roles.js";
+import { CENTRAL, roleById, sectorForGender } from "../shared/platform-roles.js";
 
 function creationScope(actor, requested) {
   const options = operationScopes(actor, "events.create");
@@ -30,8 +30,11 @@ function editable(actor, event) {
   if (can(actor, "events.manage", target)) return true;
   if (isLegacyUntagged(event) && hasWideEventRight(actor, "events.manage", event)) return true;
   const mine = actor.volunteerId && [event.creatorId, event.responsibleId].includes(actor.volunteerId);
-  return Boolean(mine && actor.status === "نشط"
-    && (event.responsibleId === actor.volunteerId || can(actor, "events.edit", target) || can(actor, "events.create", target)));
+  if (!mine || actor.status !== "نشط") return false;
+  if (can(actor, "events.edit", target) || can(actor, "events.create", target)) return true;
+  // Being named on an event must not turn a read-only appointment into an editor.
+  const roles = actor.assignments.map(a => roleById(a.roleId)).filter(r => r && r.level !== "volunteer");
+  return event.responsibleId === actor.volunteerId && !(roles.length && roles.every(r => r.readOnly));
 }
 
 function deletable(actor, event) {

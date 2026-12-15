@@ -136,7 +136,7 @@ ROLE_DEFAULTS["university-women-lead"] = ROLE_DEFAULTS["university-youth-lead"];
 export function roleDefaults(roleId) {
   const defaults = ROLE_DEFAULTS[roleId] || [];
   const role = roleById(roleId);
-  if (role?.level !== "lead" || role.team === "review") return defaults;
+  if (role?.level !== "lead" || role.readOnly || role.team === "review") return defaults;
   const target = scope(role.scope === "university" ? U : CENTRAL, role.sector === "none" ? null : S, role.team);
   const contributionTarget=roleId==="sahwa-lead"?scope():roleId==="women-sector-lead"?women:roleId.startsWith("university-")&&role.team==="university-team"?campus:target;
   const withAchievements=[...defaults,...rights(["achievements.manage"],contributionTarget)];

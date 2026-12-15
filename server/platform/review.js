@@ -15,7 +15,6 @@ const isLead = `(v.role_id='sahwa-lead' OR EXISTS (
 const entities = new Map([
   ...Object.entries(TEAM_TITLES),
   ["leadership", "المسؤول العام عن صحوة / القيادة العامة"],
-  ["technology", "التقنية والمنصة"],
   ...UNIVERSITIES.map(u => ["campus:" + u, "فريق جامعة " + u]),
 ]);
 

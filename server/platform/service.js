@@ -261,6 +261,11 @@ export function workspaceData(actor) {
     if (canAny(actor, permission) && canAny(actor, page)) tools.push({ id, title, href });
   };
   add("volunteers.view", "volunteers", canAny(actor, "permissions.manage") ? "إدارة المتطوعين والحسابات" : "إدارة فريقي وحساباته", "/team/volunteers", "volunteers.open");
+  // Technical appointments use the shared directory, never the administrative register.
+  if (!tools.some(t => t.id === "volunteers") && actor.status === "نشط" &&
+      actor.assignments.some(a => roleById(a.roleId)?.team === "technology")) {
+    add("directory.view", "volunteers", "دليل المتطوعين", "/team/people");
+  }
   const review = reviewAccess(actor);
   if (review.complaints) tools.push({id:"complaints",title:"الشكاوى والتظلمات",href:"/team/workspace/complaints"});
   if (review.warnings) tools.push({id:"warnings",title:"متابعة المتطوعين",href:"/team/workspace/warnings"});
