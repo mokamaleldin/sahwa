@@ -15,7 +15,7 @@ const expected = {
   "university-relations-lead": relationsLead, "central-relations-lead": relationsLead,
   "university-relations-member": ["relations", "events"], "central-relations-member": ["relations", "events"],
   "programs-lead": ["programs", "volunteers", "inbox", "events"], "programs-member": ["programs", "events"],
-  "expansion-lead": ["expansion", "volunteers", "inbox", "events"], "expansion-member": ["expansion", "events"],
+  "expansion-lead": ["expansion", "volunteers", "events"], "expansion-member": ["expansion", "events"],
   "media-lead": ["volunteers", "inbox", "studio", "events","media-issues"], "media-member": ["events","media-issues"],
   "finance-lead": ["finance","finance-requests","finance-ledger","finance-permissions"], "archive-lead": ["events"], "review-lead": ["events"], "review-member": ["events"],
   "university-volunteer": ["events"], "central-volunteer": ["events"],

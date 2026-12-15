@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { CalendarDays, Plus, UserRound, Archive, BookOpen, GraduationCap, MapPin, Search } from "lucide-react";
+import { CalendarDays, Plus, UserRound, Archive } from "lucide-react";
 import { normalizeSearch, todayInIstanbul } from "../../../shared/team-options.js";
 import { displayDate, teamRequest } from "../../lib/team";
 import TeamDialog from "../../components/Team/TeamDialog";
@@ -21,8 +21,6 @@ type Workspace = {
   manage: boolean; tracks: string[]; workflows: Record<string, Flow>;
   people: { id: string; name: string }[]; records: Entry[];
 };
-const icons = { needs: Search, programs: BookOpen, campuses: MapPin, training: GraduationCap };
-
 function Editor({ onClose, onSave, entry, kind, workspace, url }: {
   onClose: () => void; onSave: (row: Entry) => void; entry: Entry | null;
   kind: string; workspace: Workspace; url: string;
@@ -85,7 +83,7 @@ export default function CommitteeWorkspace({ team }: { team: string }) {
   const research = team === "programs";
   const [workspace, setWorkspace] = useState<Workspace>();
   const [error, setError] = useState("");
-  const [kind, setKind] = useState(research ? "needs" : "campuses");
+  const kind = research ? "programs" : "campuses";
   const [stage, setStage] = useState("");
   const [query, setQuery] = useState("");
   const [archive, setArchive] = useState(false);
@@ -107,45 +105,34 @@ export default function CommitteeWorkspace({ team }: { team: string }) {
   const visible = records.filter(({ data: d }) => (!stage || stage === d.stage) &&
     normalizeSearch([d.title, d.context, d.track, d.nextStep, names.get(d.assigneeId)].join(" ")).includes(normalizeSearch(query)))
     .sort((a,b) => (a.data.due || "9999").localeCompare(b.data.due || "9999"));
-  function selectTab(tab: string, archived = false) {
-    setKind(tab); setQuery(""); setStage(""); setArchive(archived);
+  function showArchive(archived: boolean) {
+    setQuery(""); setStage(""); setArchive(archived);
   }
   function saved(row: Entry) {
     setWorkspace(prev => prev && ({ ...prev, records: [row, ...prev.records.filter(r => r.id !== row.id)] }));
-    selectTab(row.kind, row.data.archived);
+    showArchive(row.data.archived);
     setEditor(undefined);
   }
   return <section>
     <header className="flex flex-wrap items-center justify-between gap-4 mb-6">
       <div>
-        <h1 className="font-heading text-2xl text-brand-primary mb-1">{research ? "البرامج والبحوث" : "التوسع والتدريب"}</h1>
-        <p className="platform-muted">{research ? "من رصد احتياجات الطلاب إلى إعداد البرامج ومتابعة أثرها مع فريق الأنشطة." : "متابعة تأسيس الفرق الجامعية وتأهيلها. اعتماد الفروع وتعيين المسؤولين من اختصاص الإدارة."}</p>
+        <h1 className="font-heading text-2xl text-brand-primary mb-1">{flow.label} · {records.length}</h1>
+        <p className="platform-muted">{research ? "إعداد البرامج ومراجعة المحتوى ومتابعة الأثر مع فريق الأنشطة." : "متابعة الجامعات من التواصل الأول حتى تسليم الفريق. اعتماد الفروع وتعيين المسؤولين من اختصاص الإدارة."}</p>
       </div>
       {workspace.manage && <button className="team-button" onClick={() => setEditor(null)}><Plus size={17}/>{flow.add}</button>}
     </header>
-    <div className="grid grid-cols-2 gap-2 mb-5 sm:flex">
-      {Object.entries(workspace.workflows).map(([id, w]) => {
-        const Icon = icons[id as keyof typeof icons];
-        return <button key={id} aria-pressed={kind === id} className={"team-button committee-tab " + (kind === id ? "" : "team-button-secondary")} onClick={() => selectTab(id)}>
-          <Icon size={17} className="hidden sm:block"/><span>{w.label} · {workspace.records.filter(r => r.kind === id && !r.data.archived).length}</span>
-        </button>;
-      })}
-    </div>
     <div className="flex flex-wrap items-end gap-3 mb-5">
       <label className="team-field flex-1 basis-56"><span>بحث</span><input type="search" placeholder="العنوان أو الجامعة أو المكلّف" value={query} onChange={e => setQuery(e.target.value)} /></label>
       <label className="team-field flex-1 basis-40"><span>المرحلة</span><select value={stage} onChange={e => setStage(e.target.value)}>
         <option value="">كل المراحل</option>{flow.stages.map(s => <option key={s}>{s}</option>)}
       </select></label>
-      <button aria-pressed={archive} className={"team-button " + (archive ? "" : "team-button-secondary")} onClick={() => selectTab(kind, !archive)}><Archive size={16}/>{archive ? "العودة للسجل" : "الأرشيف"}</button>
+      <button aria-pressed={archive} className={"team-button " + (archive ? "" : "team-button-secondary")} onClick={() => showArchive(!archive)}><Archive size={16}/>{archive ? "العودة للسجل" : "الأرشيف"}</button>
     </div>
     {!visible.length && <div className="platform-card text-center">
       <h2 className="font-heading">{query || stage ? "لا توجد نتائج مطابقة" : archive ? "الأرشيف فارغ" : "لا توجد سجلات بعد"}</h2>
-      {!archive && !query && !stage && <p>{({
-        needs: "ابدأ بمشكلة متكررة لاحظها فريق الجامعة، وحدد كيف ستتحقق منها.",
-        programs: "سجّل فكرة البرنامج والفئة المستهدفة قبل مراجعة المحتوى مع مختص.",
-        campuses: "سجّل الجامعة والمدينة وحدد أول خطوة للتواصل مع الطلاب.",
-        training: "حدد المهارة التي يحتاجها الفريق وكيف ستقيس تحسّنها بعد التدريب.",
-      } as Record<string,string>)[kind]}</p>}
+      {!archive && !query && !stage && <p>{research
+        ? "سجّل فكرة البرنامج والفئة المستهدفة قبل مراجعة المحتوى مع مختص."
+        : "سجّل الجامعة والمدينة وحدد أول خطوة للتواصل مع الطلاب."}</p>}
     </div>}
     <div className="platform-grid">
       {visible.map(row => {

@@ -362,7 +362,8 @@ export function createPlatformStore(getClient = getSql) {
     },
     // Exact recipient selector matching in SQL; broad administration does not grant response access.
     async routedSubmissions(actor, existenceOnly=false) {
-      return query(`SELECT ${SUBMISSION}, v.full_name AS "submitterName", v.university AS "submitterUniversity"
+      return query(`SELECT ${SUBMISSION}, v.full_name AS "submitterName", v.university AS "submitterUniversity",
+        CASE WHEN f.slug='student-needs' THEN s.research_notes END AS "researchNotes"
         FROM sahwa_form_submissions s JOIN sahwa_form_definitions f ON f.id=s.form_id
         LEFT JOIN sahwa_volunteers v ON v.id=s.submitter_volunteer
         WHERE s.is_test=$1 AND NOT s.direct_relation AND s.archived_from_inbox_at IS NULL
@@ -377,10 +378,10 @@ export function createPlatformStore(getClient = getSql) {
     async submission(id) {
       return one(`SELECT ${SUBMISSION}, s.is_test AS "isTest", s.archived_from_inbox_at AS "archivedFromInboxAt", s.direct_relation AS "directRelation", s.relation_record AS "relationRecord", s.relation_owner AS "relationOwner", s.relation_access AS "relationAccess", s.relation_archived_at AS "relationArchivedAt", f.slug AS "formSlug", f.confidential AS "formConfidential" FROM sahwa_form_submissions s JOIN sahwa_form_definitions f ON f.id=s.form_id WHERE s.id=$1`, [id]);
     },
-    async respond(id, revision, status, response, by, audit = null) {
-      const update = "UPDATE sahwa_form_submissions SET status=$3, response=$4, responded_by=$5, revision=revision+1, updated_at=now() WHERE id=$1 AND revision=$2 RETURNING id";
-      const params=[id,revision,status,response,by];
-      const rows = audit ? await query(`WITH changed AS (${update}), logged AS (INSERT INTO sahwa_audit_log(id,actor,actor_volunteer,action,details,is_test) SELECT $6,$5,$7,$8,$9::jsonb,$10 FROM changed RETURNING id) SELECT id FROM changed`, [...params,randomUUID(),audit.actorVolunteer,audit.action,JSON.stringify(audit.details),audit.isTest]) : await query(update,params);
+    async respond(id, revision, status, response, by, audit = null, researchNotes = null) {
+      const update = "UPDATE sahwa_form_submissions SET status=$3, response=$4, responded_by=$5, research_notes=COALESCE($6,research_notes), revision=revision+1, updated_at=now() WHERE id=$1 AND revision=$2 RETURNING id";
+      const params=[id,revision,status,response,by,researchNotes];
+      const rows = audit ? await query(`WITH changed AS (${update}), logged AS (INSERT INTO sahwa_audit_log(id,actor,actor_volunteer,action,details,is_test) SELECT $7,$5,$8,$9,$10::jsonb,$11 FROM changed RETURNING id) SELECT id FROM changed`, [...params,randomUUID(),audit.actorVolunteer,audit.action,JSON.stringify(audit.details),audit.isTest]) : await query(update,params);
       if (!rows.length) throw conflict();
     },
 

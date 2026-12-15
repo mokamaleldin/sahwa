@@ -88,7 +88,7 @@ const relationsLead = (target) => [
 const ROLE_DEFAULTS = {
   "programs-lead": rights([...managedTeam, "forms.review", "committee.view", "committee.manage"], scope(CENTRAL, null, "programs")),
   "programs-member": rights(["committee.view"], scope(CENTRAL, null, "programs")),
-  "expansion-lead": rights([...managedTeam, "forms.review", "committee.view", "committee.manage"], scope(CENTRAL, null, "expansion")),
+  "expansion-lead": rights([...managedTeam, "committee.view", "committee.manage"], scope(CENTRAL, null, "expansion")),
   "expansion-member": rights(["committee.view"], scope(CENTRAL, null, "expansion")),
   "sahwa-lead": PERMISSIONS.filter((p) => !p.base && p.key !== "forms.review" && p.key !== "finance.operate").map((p) => [p.key, scope()]).concat([["forms.review", scope(CENTRAL, null, "leadership")]]),
   "women-sector-lead": [

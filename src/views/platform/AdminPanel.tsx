@@ -77,7 +77,7 @@ function formatDetails(details: Json) {
       if (k === "team" && (v === "programs" || v === "expansion"))
         return v === "programs" ? "البرامج والبحوث" : "التوسع والتدريب";
       if (k === "kind" && typeof v === "string" && ["programs", "expansion"].includes(String(details.team))) {
-        const kinds: Record<string,string> = { needs: "احتياجات الطلاب", programs: "بنك البرامج", campuses: "الجامعات المستهدفة", training: "التدريب والتأهيل" };
+        const kinds: Record<string,string> = { programs: "بنك البرامج", campuses: "الجامعات المستهدفة" };
         return kinds[v] || v;
       }
       if (k === "roleId" && typeof v === "string") return `${label}: ${roleTitle(v, typeof details.sector === "string" ? details.sector : undefined)}`;

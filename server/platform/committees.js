@@ -6,12 +6,6 @@ import { date, text, recordVersion, TeamError } from "../team-data.js";
 // event, changes a campus appointment or grants official branch status.
 export const workflows = {
   programs: {
-    needs: {
-      label: "احتياجات الطلاب", add: "تسجيل احتياج", title: "الاحتياج أو المشكلة",
-      context: "الجامعة والفئة المستهدفة", details: "مصدر الملاحظة وملخص النتائج دون بيانات شخصية",
-      outcome: "التوصية أو البرنامج المقترح",
-      stages: ["ملاحظة أولية", "جمع المعلومات", "تحليل النتائج", "رُفعت التوصية"],
-    },
     programs: {
       label: "بنك البرامج", add: "إضافة برنامج", title: "اسم البرنامج",
       context: "الفئة المستهدفة والجهة المنفذة", details: "الهدف والمحاور والمتحدثون المقترحون",
@@ -24,13 +18,7 @@ export const workflows = {
       label: "الجامعات المستهدفة", add: "إضافة جامعة", title: "اسم الجامعة",
       context: "المدينة", details: "فرص التأسيس والفريق المتاح واحتياجات الدعم",
       outcome: "نتائج التواصل أو التجربة والتوصية",
-      stages: ["دراسة الجامعة", "تواصل أولي", "تكوين النواة", "تأهيل الفريق", "نشاط تجريبي", "رُفعت للتقييم", "تم التسليم"],
-    },
-    training: {
-      label: "التدريب والتأهيل", add: "إضافة تدريب", title: "موضوع التدريب",
-      context: "الجامعة أو الفريق المستفيد", details: "الاحتياج التدريبي والمدرب وخطة اللقاء",
-      outcome: "الحضور ونتيجة التدريب وأثره على الفريق",
-      stages: ["احتياج تدريبي", "تحضير", "تم تحديد الموعد", "تم التنفيذ", "تم قياس الأثر"],
+      stages: ["دراسة الجامعة", "تواصل أولي", "تكوين النواة", "نشاط تجريبي", "رُفعت للتقييم", "تم التسليم"],
     },
   },
 };
@@ -68,8 +56,8 @@ export function createCommitteeStore(getClient = getSql) {
   return {
     async list(actor, team) {
       return getClient().query(
-        "SELECT id,kind,revision,data FROM sahwa_committee_records WHERE is_test=$1 AND team=$2 ORDER BY updated_at DESC",
-        [actor.isTest, team],
+        "SELECT id,kind,revision,data FROM sahwa_committee_records WHERE is_test=$1 AND team=$2 AND kind = ANY($3::text[]) ORDER BY updated_at DESC",
+        [actor.isTest, team, Object.keys(workflows[team])],
       );
     },
     async save(actor, team, { id, kind, data, revision }) {

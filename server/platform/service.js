@@ -263,7 +263,7 @@ export function workspaceData(actor) {
   add("volunteers.view", "volunteers", canAny(actor, "permissions.manage") ? "إدارة المتطوعين والحسابات" : "إدارة فريقي وحساباته", "/team/volunteers", "volunteers.open");
   for (const team of COMMITTEES) {
     if (committeeAccess(actor, team).view)
-      tools.push({ id: team, title: TEAM_TITLES[team], href: "/team/workspace/" + team });
+      tools.push({ id: team, title: team === "programs" ? "بنك البرامج" : "الجامعات المستهدفة", href: "/team/workspace/" + team });
   }
   add("events.view", "events", "سجل الفعاليات", "/team/events", "events.open");
   if ((canAny(actor, "relations.view") || canAny(actor, "relations.create")) && canAny(actor, "relations.open"))

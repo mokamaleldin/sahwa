@@ -5,7 +5,7 @@ import { can, canAny, isGlobalAdmin } from "./platform/access.js";
 import { FINANCE_FORM_SLUG,FINANCE_CORE_FIELDS,FINANCE_CORE_IDS } from "../shared/finance-form.js";
 import { financeUnits,requestUnits } from "./platform/finance-policy.js";
 import { validateAttachment } from "./platform/attachments.js";
-import { retired,formVisibleTo,mayReview,validateAudience,validateTargets,routeTargets } from "./platform/form-policy.js";
+import { retired,formVisibleTo,mayReview,recipientMatches,validateAudience,validateTargets,routeTargets } from "./platform/form-policy.js";
 import { PLATFORM_ROLES,roleById, roleTitle } from "../shared/platform-roles.js";
 
 const FIELD_TYPES = ["short_text", "long_text", "select", "multi_select", "number", "date", "url", "file"];
@@ -17,7 +17,6 @@ const ROUTE_ROLES = [
   "central-relations-lead",
   "media-lead",
   "programs-lead",
-  "expansion-lead",
   "university-youth-lead",
   "university-women-lead",
   "women-sector-lead",
@@ -125,9 +124,13 @@ export function createFormsHandler(teamStore, platformStore, financeStore = null
         }
         if (view === "inbox") {
           if (!actor.formInbox) throw forbidden();
+          const researchLead = recipientMatches(actor, {roleId: "programs-lead"});
           const submissions=(await platformStore.routedSubmissions(actor)).filter(s=>mayReview(actor,s));
           return json({
-            submissions: submissions.map((s) => ({ ...s, routeTitle: roleTitle(s.routeRole, s.routeSector), statusLabel: STATUSES[s.status] })),
+            submissions: submissions.map(({researchNotes, ...s}) => ({
+              ...s, routeTitle: roleTitle(s.routeRole, s.routeSector), statusLabel: STATUSES[s.status],
+              ...(researchLead && researchNotes != null ? {researchNotes} : {}),
+            })),
             statuses: STATUSES,
             scopeLabel: inboxScopeLabel(actor),
           });
@@ -217,6 +220,13 @@ export function createFormsHandler(teamStore, platformStore, financeStore = null
         if (!submission || submission.isTest !== actor.isTest || !mayReview(actor, submission) || retired(await platformStore.form(submission.formId)) || submission.archivedFromInboxAt || submission.directRelation) throw forbidden();
         if (!Object.hasOwn(STATUSES, input.status)) throw new TeamError("اختر حالة صحيحة.");
         const response = typeof input.response === "string" ? input.response.trim().slice(0, 1000) : "";
+        let researchNotes = null;
+        if (Object.hasOwn(input, "researchNotes")) {
+          if (submission.formSlug !== "student-needs" || !recipientMatches(actor, {roleId:"programs-lead"})) throw forbidden();
+          if (typeof input.researchNotes !== "string" || input.researchNotes.length > 3000 || input.researchNotes.includes("\0"))
+            throw new TeamError("راجع ملاحظات البحث، الحد الأقصى ٣٠٠٠ حرف.");
+          researchNotes = input.researchNotes.trim();
+        }
         let audit = null;
         if (submission.status !== input.status && [submission.status,input.status].includes("accepted") && !submission.relationArchivedAt) {
           const definition = await platformStore.form(submission.formId);
@@ -228,7 +238,7 @@ export function createFormsHandler(teamStore, platformStore, financeStore = null
           }
         }
         if (submission.revision !== Number(input.revision)) throw new TeamError("تم تعديل الطلب. حدّث القائمة.",409,"CONFLICT");
-        await platformStore.respond(submission.id, Number(input.revision), input.status, response, actor.fullName, audit);
+        await platformStore.respond(submission.id, Number(input.revision), input.status, response, actor.fullName, audit, researchNotes);
         return json({ saved: true });
       }
       if (request.method === "PUT" && input.action === "save-form") {

@@ -896,7 +896,7 @@ test("committee records enforce membership, unit, realm, workflow, assignment an
   const testLead = await make("programs-lead",{isTest:true});
   const call = (actor,team,input) => committees(req("committees?team="+team,input?"POST":"GET",input,actor.cookie));
   const read = async (actor,team="programs") => (await call(actor,team)).json();
-  const input = {kind:"needs",title:"احتياج",track:"مشترك",stage:"ملاحظة أولية",assigneeId:peer.id};
+  const input = {kind:"programs",title:"برنامج",track:"مشترك",stage:"فكرة",assigneeId:peer.id};
   assert.equal((await call(outsider,"programs")).status,403);
   assert.equal((await call(lead,"expansion")).status,403);
   assert.equal((await call(peer,"programs",input)).status,403);
@@ -911,6 +911,8 @@ test("committee records enforce membership, unit, realm, workflow, assignment an
   assert.equal((await read(testLead)).records.length,0);
   const edit = {...input,id,revision,archived:true};
   assert.equal((await call(testLead,"programs",{...edit,assigneeId:""})).status,409);
+  assert.equal((await call(lead,"programs",{...input,kind:"needs",stage:"ملاحظة أولية"})).status,400);
+  assert.equal((await call(other,"expansion",{kind:"training",track:"مشترك",stage:"تحضير",title:"تدريب"})).status,400);
   const campus = {kind:"campuses",track:"الطالبات",stage:"دراسة الجامعة",title:"جامعة جديدة"};
   assert.equal((await call(other,"expansion",{...campus,id,revision})).status,409);
   assert.equal((await call(other,"expansion",campus)).status,201);
@@ -919,4 +921,47 @@ test("committee records enforce membership, unit, realm, workflow, assignment an
   assert.equal((await read(lead)).records[0].data.archived,true);
   await grant(lead.id,"committee.view",{team:"programs"},"deny");
   assert.equal((await call(lead,"programs")).status,403);
+});
+
+test("student needs use one research inbox, with private notes and a separate reply to the volunteer", async () => {
+  const { forms } = handlers();
+  const lead = await member("مسؤولة البحوث", { gender:"بنت", roles:[{roleId:"programs-lead"}] });
+  const peer = await member("عضو البحوث", {roles:[{roleId:"programs-member"}]});
+  const expansion = await member("مسؤول التوسع", {roles:[{roleId:"expansion-lead"}]});
+  const volunteer = await member("متطوع", {university:"بيلجي"});
+  const other = await member("مسؤولة الأنشطة", {gender:"بنت",roles:[{roleId:"central-activities-lead",sector:"women"}]});
+  const mine = async who => (await forms(req("forms", "GET", undefined, who.cookie))).json();
+  const inbox = who => forms(req("forms?view=inbox", "GET", undefined, who.cookie));
+  const form = (await mine(volunteer)).forms.find(f => f.slug === "student-needs");
+  assert.equal(form.title, "احتياجات الطلاب");
+  assert.ok((await mine(other)).forms.some(f => f.id === form.id));
+  assert.equal((await inbox(expansion)).status,403);
+  const send = answers => forms(req("forms","POST",{formId:form.id,answers,routeRole:"expansion-lead"},volunteer.cookie));
+  assert.equal((await send({title:"مشكلة"})).status,400);
+  assert.equal((await send({title:"تأقلم المستجدين",details:"صعوبة التعرف على الجامعة"})).status,201);
+  const {submissions} = await (await inbox(lead)).json();
+  assert.equal(submissions.length,1);
+  const row = submissions[0];
+  assert.equal(row.submitterUniversity,"بيلجي");
+  assert.equal(row.researchNotes,"");
+  assert.equal(row.routeRole,"programs-lead");
+  assert.equal((await inbox(peer)).status,403);
+  assert.equal((await inbox(expansion)).status,403);
+  assert.equal((await (await inbox(other)).json()).submissions.length,0);
+  const researchNotes = "نتائج الاستبيان الداخلية";
+  const respond = who => forms(req("forms","PUT",{action:"respond",id:row.id,revision:row.revision,
+    status:"reviewing",response:"نراجع الفكرة",researchNotes},who.cookie));
+  assert.equal((await respond(expansion)).status,403);
+  assert.equal((await respond(lead)).status,200);
+  assert.equal((await respond(lead)).status,409);
+  assert.equal((await (await inbox(lead)).json()).submissions[0].researchNotes,researchNotes);
+  const result = await mine(volunteer);
+  assert.equal(result.submissions[0].response,"نراجع الفكرة");
+  assert.equal(result.submissions[0].status,"reviewing");
+  assert.ok(!JSON.stringify(result).includes(researchNotes));
+  const board = await (await committees(req("committees?team=programs","GET",undefined,peer.cookie))).json();
+  assert.deepEqual(Object.keys(board.workflows),["programs"]);
+  assert.equal(board.records.length,0);
+  const campus = await (await committees(req("committees?team=expansion","GET",undefined,expansion.cookie))).json();
+  assert.deepEqual(Object.keys(campus.workflows),["campuses"]);
 });
