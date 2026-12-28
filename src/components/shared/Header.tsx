@@ -7,7 +7,8 @@ import { useSession } from '../../auth/useSession';
 const Header: React.FC = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
-  const { status } = useSession();
+  const [navPrograms, setNavPrograms] = useState<Array<{ slug: string; name: string }>>([]);
+  const { status, user } = useSession();
   const location = useLocation();
 
   useEffect(() => {
@@ -20,17 +21,52 @@ const Header: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    let active = true;
+    if (typeof fetch !== 'function') return;
+    fetch('/api/programs?nav=1', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && Array.isArray(data?.programs)) {
+          setNavPrograms(data.programs.map((p: { slug: string; name: string }) => ({ slug: p.slug, name: p.name })));
+        }
+      })
+      .catch(() => { /* fallback silently if offline or in unit tests */ });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
     setIsMenuOpen(false);
   }, [location.pathname]);
+
+  const isTeamMember = status === 'authenticated' && user?.accessRole !== 'student' && user?.accountType !== 'student';
+  const isStudent = status === 'authenticated' && (user?.accessRole === 'student' || user?.accountType === 'student');
+
+  const programLinks = navPrograms.map((p) => ({
+    to: p.slug === 'ramadan' ? '/ramadan' : `/programs/${p.slug}`,
+    label: p.name,
+  }));
 
   const navLinks = [
     { to: '/', label: 'الرئيسية' },
     { to: '/universities', label: 'الجامعات' },
+    ...programLinks,
     ...(SITE_FEATURES.library ? [{ to: '/library', label: 'المكتبة' }] : []),
     { to: '/social', label: 'تابعنا' },
-    ...(status === 'authenticated' ? [{ to: '/team', label: 'مساحة فريق صحوة' }]
-      : status === 'anonymous' ? [{ to: '/login', label: 'تسجيل الدخول' }]
-        : status === 'error' ? [{ to: '/team', label: 'مساحة الفريق' }] : []),
+    ...(isTeamMember
+      ? [
+          { to: '/account', label: 'حسابي' },
+          { to: '/team', label: 'مساحة فريق صحوة' },
+        ]
+      : isStudent
+        ? [{ to: '/account', label: 'حسابي' }]
+        : status === 'anonymous'
+          ? [
+              { to: '/login', label: 'تسجيل الدخول' },
+              { to: '/register', label: 'إنشاء حساب' },
+            ]
+          : status === 'error'
+            ? [{ to: '/login', label: 'تسجيل الدخول' }]
+            : []),
   ];
 
   const isLinkActive = (to: string) => {

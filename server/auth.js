@@ -56,7 +56,15 @@ function local(request) {
     ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
   );
 }
+export function readBearerToken(request) {
+  const auth = request.headers.get("authorization") || "";
+  if (!auth.startsWith("Bearer ")) return null;
+  const token = auth.slice(7).trim();
+  return token && /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null;
+}
 export function readSessionToken(request) {
+  const bearer = readBearerToken(request);
+  if (bearer) return bearer;
   const name = local(request) ? LOCAL_COOKIE : COOKIE_NAME;
   const token = (request.headers.get("cookie") || "")
     .split(";")
@@ -72,6 +80,11 @@ export function expiredCookie(request) {
   return sessionCookie("", 0, true, request);
 }
 export function sameOrigin(request) {
+  // Native mobile clients authenticate with explicit Bearer tokens (not ambient cookies),
+  // so they are not vulnerable to browser CSRF when no Origin header is sent.
+  if (!request.headers.get("origin") && !request.headers.get("cookie") && readBearerToken(request)) {
+    return true;
+  }
   try {
     return (
       Boolean(request.headers.get("origin")) &&

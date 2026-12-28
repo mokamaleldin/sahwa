@@ -61,12 +61,18 @@ export const PERMISSIONS = [
   {key:"achievements.manage",label:"توثيق المساهمات وتقدير المتطوعين"},
   {key:"finance.view",label:"متابعة المالية"},
   {key:"finance.operate",label:"إدارة المالية"},
-  {key:"finance.authorize",label:"اعتماد التفويض المالي"}
+  {key:"finance.authorize",label:"اعتماد التفويض المالي"},
+  {key:"programs.manage",label:"إدارة البرامج والمواسم"},
+  {key:"programs.content",label:"إدارة محتوى البرامج (المهام والتحديات والمسابقات)"},
+  {key:"programs.participants",label:"متابعة الطلاب المشاركين وربط الحسابات"},
+  {key:"programs.competitions",label:"إدارة المنافسات والبطولات والمشاريع المجتمعية"},
+  {key:"programs.points",label:"مراجعة وتصحيح سجل النقاط"},
+  {key:"programs.settings",label:"إدارة إعدادات وظهور البرامج"}
 ];
 export const PERMISSION_KEYS = new Set(PERMISSIONS.map((p) => p.key));
 const BASE = PERMISSIONS.filter((p) => p.base).map((p) => p.key);
 // Never delegated by anyone but a global administrator.
-export const NON_DELEGABLE = new Set(["review.complaints", "review.warnings", "committee.view","committee.manage","permissions.manage", "permissions.delegate", "settings.manage", "forms.manage", "audit.view","finance.view","finance.operate","finance.authorize","media.issues.view","media.issues.participate","media.issues.manage","achievements.manage"]);
+export const NON_DELEGABLE = new Set(["review.complaints", "review.warnings", "committee.view","committee.manage","permissions.manage", "permissions.delegate", "settings.manage", "forms.manage", "audit.view","finance.view","finance.operate","finance.authorize","media.issues.view","media.issues.participate","media.issues.manage","achievements.manage","programs.manage","programs.content","programs.participants","programs.competitions","programs.points","programs.settings"]);
 
 const U = "@university";
 const S = "@sector";
@@ -93,7 +99,10 @@ const SUPER_ADMIN_ONLY_DEFAULTS = new Set(["permissions.manage", "permissions.de
 const ROLE_DEFAULTS = {
   "review-member": rights(reviewRights, reviewScope),
   "review-lead": rights([...reviewRights, ...managedTeam], reviewScope),
-  "programs-lead": rights([...managedTeam, "forms.review", "committee.view", "committee.manage"], scope(CENTRAL, null, "programs")),
+  "programs-lead": [
+    ...rights([...managedTeam, "forms.review", "committee.view", "committee.manage"], scope(CENTRAL, null, "programs")),
+    ...rights(["programs.content", "programs.participants", "programs.competitions"], scope()),
+  ],
   "programs-member": rights(["committee.view"], scope(CENTRAL, null, "programs")),
   "expansion-lead": rights([...managedTeam, "committee.view", "committee.manage"], scope(CENTRAL, null, "expansion")),
   "expansion-member": rights(["committee.view"], scope(CENTRAL, null, "expansion")),
@@ -158,6 +167,9 @@ function fill(template, assignment) {
 export function buildPermissions(actor) {
   const allow = [];
   const deny = [];
+  if (actor.kind === "student") {
+    return { allow, deny };
+  }
   if (actor.kind === "owner" || actor.isSuperAdmin === true) {
     const src = actor.kind === "owner" ? "owner" : "super_admin";
     for (const p of PERMISSIONS) allow.push({ permission: p.key, ...(p.key === "forms.review" ? scope(CENTRAL, null, "leadership") : scope()), source: src });
@@ -454,6 +466,18 @@ export const PERMISSION_SECTIONS = [
     permissions: [
       { key: "review.complaints", kind: "view" },
       { key: "review.warnings", kind: "manage" },
+    ],
+  },
+  {
+    id: "public_programs",
+    title: "إدارة البرامج الطلابية والمسابقات",
+    permissions: [
+      { key: "programs.manage", kind: "manage" },
+      { key: "programs.content", kind: "edit" },
+      { key: "programs.participants", kind: "view" },
+      { key: "programs.competitions", kind: "manage" },
+      { key: "programs.points", kind: "manage" },
+      { key: "programs.settings", kind: "manage" },
     ],
   },
   {

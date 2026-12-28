@@ -25,7 +25,7 @@ async function localClient() {
 // Platform migrations (004, 005) are additive and idempotent. When a
 // deployment reaches a database that does not have them yet, they run once
 // per server instance before the first query.
-const PLATFORM_MIGRATIONS = ["004-platform.sql", "005-owner-email-login.sql", "006-platform-simplification.sql", "007-team-workspace.sql", "008-hide-own-submissions.sql", "009-platform-improvements.sql", "010-relation-access.sql", "011-owner-preview.sql", "012-dynamic-forms.sql", "013-finance.sql", "014-media-issues.sql", "015-simple-finance.sql", "016-finance-try.sql", "017-achievements.sql", "018-committees.sql", "019-student-needs.sql", "020-review.sql", "021-super-admin-and-sections.sql", "022-sahwa-forms-v2.sql", "023-organizational-history.sql"];
+const PLATFORM_MIGRATIONS = ["004-platform.sql", "005-owner-email-login.sql", "006-platform-simplification.sql", "007-team-workspace.sql", "008-hide-own-submissions.sql", "009-platform-improvements.sql", "010-relation-access.sql", "011-owner-preview.sql", "012-dynamic-forms.sql", "013-finance.sql", "014-media-issues.sql", "015-simple-finance.sql", "016-finance-try.sql", "017-achievements.sql", "018-committees.sql", "019-student-needs.sql", "020-review.sql", "021-super-admin-and-sections.sql", "022-sahwa-forms-v2.sql", "023-organizational-history.sql", "024-public-accounts.sql", "025-programs-ramadan-mvp.sql"];
 
 async function applied(client) {
   const [state] = await client.query(
@@ -48,7 +48,9 @@ async function applied(client) {
        to_regclass('public.sahwa_complaints') IS NOT NULL AND to_regclass('public.sahwa_warning_changes') IS NOT NULL AS "m020",
        EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='sahwa_accounts' AND column_name='is_super_admin') AS "m021",
        EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='sahwa_form_definitions' AND column_name='form_type') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='sahwa_form_submissions' AND column_name='application_status') AS "m022",
-       EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='sahwa_role_assignments' AND column_name='notes') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='sahwa_volunteers' AND column_name='joined_on') AS "m023"`,
+       EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='sahwa_role_assignments' AND column_name='notes') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='sahwa_volunteers' AND column_name='joined_on') AS "m023",
+       to_regclass('public.sahwa_auth_tokens') IS NOT NULL AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='sahwa_accounts' AND column_name='phone_e164') AS "m024",
+       to_regclass('public.sahwa_programs') IS NOT NULL AND to_regclass('public.sahwa_program_points_ledger') IS NOT NULL AS "m025"`,
   );
   return state || {};
 }
