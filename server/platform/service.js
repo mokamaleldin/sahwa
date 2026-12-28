@@ -10,7 +10,7 @@ import {
   sectorForGender,
   teamKeys,
 } from "../../shared/platform-roles.js";
-import { reviewAccess, COMMITTEES, committeeAccess, can, canAny, scopesFor, volunteerTargets, assignmentTarget, mayAssignRole, isGlobalAdmin, mediaIssueAccess } from "./access.js";
+import { reviewAccess, COMMITTEES, committeeAccess, can, canAny, scopesFor, volunteerTargets, assignmentTarget, mayAssignRole, isGlobalAdmin, isAdministrativeHead, mediaIssueAccess } from "./access.js";
 
 export function scopeLabel(assignment) {
   const role = roleById(assignment.roleId);
@@ -251,11 +251,12 @@ export function communityData(actor, posts, events, today) {
 
 // General administrators already have the unified audit log.
 export function mayOpenRelationsHistory(actor) {
-  return !isGlobalAdmin(actor) && canAny(actor,"relations.manage") && canAny(actor,"relations.view") && canAny(actor,"relations.open");
+  return !isAdministrativeHead(actor) && canAny(actor,"relations.manage") && canAny(actor,"relations.view") && canAny(actor,"relations.open");
 }
 export function workspaceData(actor) {
   const tools = [];
-  const financeOnly=!isGlobalAdmin(actor)&&actor.assignments?.length>0&&actor.assignments.every(a=>a.roleId==="finance-lead")&&canAny(actor,"finance.operate");
+  const head = isAdministrativeHead(actor);
+  const financeOnly=!head&&actor.assignments?.length>0&&actor.assignments.every(a=>a.roleId==="finance-lead")&&canAny(actor,"finance.operate");
   if(financeOnly)return [{id:"finance",title:"المالية",href:"/team/finance"},{id:"finance-requests",title:"الطلبات المالية",href:"/team/finance/requests"},{id:"finance-ledger",title:"السجل المالي",href:"/team/finance/ledger"},{id:"finance-permissions",title:"الصلاحيات المالية",href:"/team/finance/permissions"}];
   const add = (permission, id, title, href, page = permission) => {
     if (canAny(actor, permission) && canAny(actor, page)) tools.push({ id, title, href });
@@ -285,21 +286,23 @@ export function workspaceData(actor) {
     tools.push({ id: "relations", title: "سجل العلاقات", href: "/team/relations" });
   if (mayOpenRelationsHistory(actor))
     tools.push({ id: "relations-history", title: "سجل تغييرات العلاقات", href: "/team/relations/history" });
-  if (canAny(actor,"finance.view") && (isGlobalAdmin(actor)||actor.assignments.some(a=>a.roleId==="finance-lead"))) {
+  if (canAny(actor,"finance.view") && (head||actor.assignments.some(a=>a.roleId==="finance-lead"))) {
     tools.push({id:"finance",title:"المالية",href:"/team/finance"});
-    if (!isGlobalAdmin(actor)&&canAny(actor,"finance.operate")) tools.push({id:"finance-requests",title:"الطلبات المالية",href:"/team/finance/requests"},{id:"finance-ledger",title:"السجل المالي",href:"/team/finance/ledger"},{id:"finance-permissions",title:"الصلاحيات المالية",href:"/team/finance/permissions"});
+    if (!head&&canAny(actor,"finance.operate")) tools.push({id:"finance-requests",title:"الطلبات المالية",href:"/team/finance/requests"},{id:"finance-ledger",title:"السجل المالي",href:"/team/finance/ledger"},{id:"finance-permissions",title:"الصلاحيات المالية",href:"/team/finance/permissions"});
   }
   if(mediaIssueAccess(actor).view)tools.push({id:"media-issues",title:"بنك القضايا والأفكار الإعلامية",href:"/team/workspace/media-issues"});
   add("forms.manage", "forms", "إدارة النماذج", "/team/forms/manage");
-  if (!isGlobalAdmin(actor) && (actor.formInbox ?? (canAny(actor,"forms.review") && canAny(actor,"inbox.open")))) tools.push({id:"inbox",title:"الطلبات الواردة",href:"/team/forms/inbox"});
-  if (!isGlobalAdmin(actor)) {
+  if (!head && (actor.formInbox ?? (canAny(actor,"forms.review") && canAny(actor,"inbox.open")))) tools.push({id:"inbox",title:"الطلبات الواردة",href:"/team/forms/inbox"});
+  if (!head) {
     add("posts.publish", "publish", "نشر مستجد", "/team/workspace/publish");
     add("studio.use", "studio", "استوديو صحوة", "/team/workspace/studio");
   }
   add("achievements.manage","achievements","التقدير والإنجازات","/team/workspace/achievements");
-  if (canAny(actor, "audit.view") || canAny(actor, "settings.manage"))
-    tools.push({ id: "audit", title: "سجل التغييرات", href: "/team/admin" });
-  if(!isGlobalAdmin(actor)&&mediaIssueAccess(actor).view){
+  if (canAny(actor, "audit.view") || canAny(actor, "settings.manage") || canAny(actor, "permissions.manage") || canAny(actor, "permissions.delegate")) {
+    const adminTitle = canAny(actor, "permissions.manage") || canAny(actor, "settings.manage") ? "إدارة المنصة والصلاحيات" : "سجل التغييرات";
+    tools.push({ id: "audit", title: adminTitle, href: "/team/admin" });
+  }
+  if(!head&&mediaIssueAccess(actor).view){
     const bank=tools.find(t=>t.id==="media-issues"),events=tools.find(t=>t.id==="events");
     const ordered=tools.filter(t=>!["media-issues","events"].includes(t.id));
     if(bank)ordered.splice(ordered.findIndex(t=>t.id==="volunteers")+1,0,bank);

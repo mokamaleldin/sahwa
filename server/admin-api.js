@@ -6,15 +6,19 @@ import { hashPassword } from "./auth.js";
 import {
   PERMISSIONS,
   PERMISSION_KEYS,
+  PERMISSION_SECTIONS,
   NON_DELEGABLE,
   assignmentManageTargets,
+  buildPermissions,
   can,
   canAny,
   covers,
   isGlobalAdmin,
+  isSuperAdmin,
   mayAssignRole,
   isProtectedLead,
   mayManagePerson,
+  roleDefaults,
   scopesFor,
   volunteerTargets,
 } from "./platform/access.js";
@@ -159,6 +163,91 @@ export function createAdminHandler(teamStore, platformStore) {
             delegateScopes: isGlobalAdmin(actor) ? null : scopesFor(actor, "permissions.delegate"),
           });
         }
+        if (view === "permissions") {
+          if (!canAny(actor, "permissions.manage") && !canAny(actor, "permissions.delegate")) throw forbidden();
+          const [grants, realm] = await Promise.all([platformStore.allGrants(isTest), loadRealm(platformStore, isTest)]);
+          const global = isGlobalAdmin(actor);
+          const grantCountByPerson = new Map();
+          for (const g of grants) grantCountByPerson.set(g.volunteerId, (grantCountByPerson.get(g.volunteerId) || 0) + 1);
+          const people = realm.people.flatMap((p) => {
+            const own = realm.assignmentsByPerson.get(p.id) || [];
+            if (!global && (p.id === actor.volunteerId || isProtectedLead(own) || !can(actor, "permissions.delegate", volunteerTargets(p, own)))) return [];
+            const described = own.map((a) => describeAssignment(a, p.sector));
+            return [{
+              id: p.id,
+              fullName: p.fullName,
+              university: p.university || "",
+              status: p.status,
+              membershipLevel: p.membershipLevel,
+              accountStatus: p.accountId ? p.accountStatus : "none",
+              username: p.username || "",
+              isSuperAdmin: Boolean(p.isSuperAdmin),
+              roles: described.map((r) => ({ roleId: r.roleId, title: r.title, team: r.team, teamTitle: r.teamTitle, scope: r.scope })),
+              customGrantsCount: grantCountByPerson.get(p.id) || 0,
+              groups: directoryGroups(p, own),
+            }];
+          });
+          const permByKey = new Map(PERMISSIONS.map((p) => [p.key, p]));
+          const sections = PERMISSION_SECTIONS.map((s) => ({
+            ...s,
+            permissions: s.permissions
+              .map((item) => {
+                const def = permByKey.get(item.key);
+                return def ? { ...def, kind: item.kind, delegable: !NON_DELEGABLE.has(item.key) } : null;
+              })
+              .filter((p) => p && (global || (p.delegable && canAny(actor, p.key)))),
+          })).filter((s) => s.permissions.length > 0);
+          return json({
+            people,
+            sections,
+            roles: PLATFORM_ROLES.map((r) => ({ id: r.id, title: r.title, category: r.category, team: r.team })),
+            teams: Object.entries(TEAM_TITLES).map(([id, title]) => ({ id, title })),
+            isSuperAdmin: isSuperAdmin(actor),
+          });
+        }
+        if (view === "person-permissions") {
+          if (!canAny(actor, "permissions.manage") && !canAny(actor, "permissions.delegate")) throw forbidden();
+          const { person, assignments, targets } = await loadTarget(platformStore, actor, new URL(request.url).searchParams.get("id"));
+          const global = isGlobalAdmin(actor);
+          if (!global && (isProtectedLead(assignments) || !can(actor, "permissions.delegate", targets))) throw forbidden();
+          const [grants, account] = await Promise.all([platformStore.grantsOf(person.id), platformStore.accountForVolunteer(person.id)]);
+          const targetActor = {
+            kind: "account",
+            id: person.id,
+            volunteerId: person.id,
+            status: person.status,
+            isSuperAdmin: Boolean(account?.isSuperAdmin),
+            assignments: assignments.map((a) => ({ id: a.id, roleId: a.roleId, university: a.university, sector: a.sector })),
+            grants,
+          };
+          const built = buildPermissions(targetActor);
+          const roleSources = new Map();
+          if (person.status === "نشط") {
+            for (const a of assignments) {
+              for (const [perm] of roleDefaults(a.roleId)) {
+                if (!roleSources.has(perm)) roleSources.set(perm, []);
+                roleSources.get(perm).push(roleTitle(a.roleId, a.sector || person.sector));
+              }
+            }
+          }
+          return json({
+            person: {
+              id: person.id,
+              fullName: person.fullName,
+              university: person.university,
+              status: person.status,
+              accountId: account?.accountId || null,
+              accountStatus: account?.accountStatus || "none",
+              username: account?.username || "",
+              isSuperAdmin: Boolean(account?.isSuperAdmin),
+              roles: assignments.map((a) => describeAssignment(a, person.sector)),
+            },
+            grants,
+            allow: built.allow,
+            deny: built.deny,
+            roleSources: Object.fromEntries(roleSources),
+          });
+        }
         if (view === "audit") {
           if (!canAny(actor, "audit.view")) throw forbidden();
           return json({ log: await platformStore.auditLog(isTest) });
@@ -169,14 +258,52 @@ export function createAdminHandler(teamStore, platformStore) {
         }
         if (view === "settings") {
           if (!canAny(actor, "settings.manage")) throw forbidden();
-          return json({ settings: { "directory.crossSector": await platformStore.setting("directory.crossSector", "leads") } });
+          const [crossSector, dashboardSections, homeVolunteerForm] = await Promise.all([
+            platformStore.setting("directory.crossSector", "leads"),
+            platformStore.setting("dashboard.sections", [
+              { id: "welcome", title: "رسالة الترحيب", visible: true, order: 1, audience: "all" },
+              { id: "role", title: "دوري في صحوة", visible: true, order: 2, audience: "all" },
+              { id: "community", title: "ما يجري في صحوة", visible: true, order: 3, audience: "all" },
+              { id: "achievements", title: "مسيرة عطائك في صحوة", visible: true, order: 4, audience: "all" },
+            ]),
+            platformStore.setting("public.homeVolunteerForm", {
+              enabled: true,
+              formSlug: "volunteer",
+              eyebrow: "كُنْ جُزْءًا مِنَ الأَثَرِ",
+              title: "فرصة للتطوع في صحوة",
+              description: "انضم إلى فريق صحوة الطلابي وكن شريكًا في صناعة الأثر.",
+              buttonText: "فرصة للتطوع في صحوة",
+              placement: "bottom",
+            }),
+          ]);
+          return json({
+            settings: {
+              "directory.crossSector": crossSector,
+              "dashboard.sections": dashboardSections,
+              "public.homeVolunteerForm": homeVolunteerForm,
+            },
+          });
         }
         if (view === "person") {
           const { person, assignments, targets } = await loadTarget(platformStore, actor, new URL(request.url).searchParams.get("id"));
           if (!can(actor, "volunteers.view", targets)) throw forbidden();
           const history = await platformStore.assignmentsOf(person.id, { includeEnded: true });
           const grants = canAny(actor, "permissions.manage") ? await platformStore.grantsOf(person.id) : [];
-          return json({ assignments: history.map((a) => ({ ...describeAssignment(a, person.sector), status: a.status, startsOn: a.startsOn, endsOn: a.endsOn, assignedBy: a.assignedBy })), active: assignments.length, grants });
+          return json({
+            joinedOn: person.joinedOn || "",
+            assignments: history.map((a) => ({
+              ...describeAssignment(a, person.sector),
+              status: a.status,
+              startsOn: a.startsOn,
+              endsOn: a.endsOn,
+              notes: a.notes || "",
+              endReason: a.endReason || "",
+              assignedBy: a.assignedBy,
+              endedBy: a.endedBy || "",
+            })),
+            active: assignments.length,
+            grants,
+          });
         }
         return json({ error: "طلب غير معروف." }, 400);
       }
@@ -224,9 +351,65 @@ export function createAdminHandler(teamStore, platformStore) {
           (t) => mayAssignRole(actor, assignment.roleId, t) && can(actor, "roles.assign", t),
         );
         if (!allowedEnd) throw forbidden("إنهاء هذا الدور خارج نطاق صلاحياتك.");
-        await platformStore.endAssignment(assignment.id, label);
+        const endReason = typeof input.endReason === "string" ? input.endReason.trim().slice(0, 200) : "";
+        await platformStore.endAssignment(assignment.id, label, endReason);
         await audit("role.end", person.id, { roleId: assignment.roleId, university: assignment.university, sector: assignment.sector });
         return json({ ended: true });
+      }
+
+      if (action === "update-assignment-history") {
+        const assignment = await platformStore.assignment(uuid(input.assignmentId, "الإسناد"));
+        if (!assignment) throw new TeamError("الإسناد غير موجود.", 404);
+        const { person, assignments, targets } = await loadTarget(platformStore, actor, assignment.volunteerId);
+        if ((isProtectedLead(assignments) && !isGlobalAdmin(actor)) || (!mayManagePerson(actor, assignments, "volunteers.edit", person) && !can(actor, "roles.assign", targets))) {
+          throw forbidden();
+        }
+        const startsOn = input.startsOn ? date(String(input.startsOn), "تاريخ البداية") : "";
+        const endsOn = input.endsOn ? date(String(input.endsOn), "تاريخ النهاية") : "";
+        if (startsOn && endsOn && startsOn > endsOn) throw new TeamError("تاريخ النهاية يجب أن يكون بعد تاريخ البداية.");
+        const notes = typeof input.notes === "string" ? input.notes.trim().slice(0, 500) : "";
+        const endReason = typeof input.endReason === "string" ? input.endReason.trim().slice(0, 200) : "";
+        await platformStore.updateAssignmentHistory(assignment.id, { startsOn, endsOn, notes, endReason });
+        await audit("role.history-update", person.id, { roleId: assignment.roleId, startsOn, endsOn });
+        return json({ saved: true });
+      }
+
+      if (action === "add-historical-role") {
+        const { person, assignments, targets } = await loadTarget(platformStore, actor, input.volunteerId);
+        if ((isProtectedLead(assignments) && !isGlobalAdmin(actor)) || (!mayManagePerson(actor, assignments, "roles.assign", person) && !can(actor, "roles.assign", targets))) {
+          throw forbidden();
+        }
+        const role = roleById(input.roleId);
+        if (!role) throw new TeamError("اختر دورًا صحيحًا.");
+        const scope = assignmentScope(role, person, input);
+        const startsOn = input.startsOn ? date(String(input.startsOn), "تاريخ البداية") : "";
+        const endsOn = input.endsOn ? date(String(input.endsOn), "تاريخ النهاية") : "";
+        if (startsOn && endsOn && startsOn > endsOn) throw new TeamError("تاريخ النهاية يجب أن يكون بعد تاريخ البداية.");
+        const notes = typeof input.notes === "string" ? input.notes.trim().slice(0, 500) : "";
+        const id = await platformStore.addHistoricalAssignment({
+          volunteerId: person.id,
+          roleId: role.id,
+          university: scope.university,
+          sector: scope.sector,
+          startsOn,
+          endsOn,
+          notes,
+          assignedBy: label,
+          source: isTest ? "test" : "manual",
+        });
+        await audit("role.history-add", person.id, { roleId: role.id, university: scope.university, startsOn, endsOn });
+        return json({ added: true, id }, 201);
+      }
+
+      if (action === "set-joined-on") {
+        const { person, assignments, targets } = await loadTarget(platformStore, actor, input.volunteerId);
+        if (!mayManagePerson(actor, assignments, "volunteers.edit", person) || !can(actor, "volunteers.edit", targets)) {
+          throw forbidden();
+        }
+        const joinedOn = input.joinedOn ? date(String(input.joinedOn), "تاريخ الانضمام") : "";
+        await platformStore.setJoinedOn(person.id, joinedOn);
+        await audit("volunteer.edit", person.id, { joinedOn });
+        return json({ saved: true });
       }
 
       if (action === "set-level") {
@@ -295,7 +478,7 @@ export function createAdminHandler(teamStore, platformStore) {
 
       if (action === "grant") {
         const { person, assignments, targets } = await loadTarget(platformStore, actor, input.volunteerId);
-        if (isProtectedLead(assignments) || (!isGlobalAdmin(actor) && !can(actor, "permissions.delegate", targets))) throw forbidden();
+        if ((isProtectedLead(assignments) && !isSuperAdmin(actor)) || (!isGlobalAdmin(actor) && !can(actor, "permissions.delegate", targets))) throw forbidden();
         if (person.id === actor.volunteerId) throw forbidden("لا يمكنك تعديل صلاحياتك بنفسك.");
         const grant = grantInput(input);
         if (!isGlobalAdmin(actor)) {
@@ -317,12 +500,34 @@ export function createAdminHandler(teamStore, platformStore) {
         const grant = await platformStore.grant(uuid(input.grantId, "الصلاحية"));
         if (!grant) throw new TeamError("الصلاحية غير موجودة أو أُلغيت.", 404);
         const { person, assignments, targets } = await loadTarget(platformStore, actor, grant.volunteerId);
-        if (isProtectedLead(assignments) || (!isGlobalAdmin(actor) && !can(actor, "permissions.delegate", targets))) throw forbidden();
+        if ((isProtectedLead(assignments) && !isSuperAdmin(actor)) || (!isGlobalAdmin(actor) && !can(actor, "permissions.delegate", targets))) throw forbidden();
         if (person.id === actor.volunteerId) throw forbidden("لا يمكنك تعديل صلاحياتك بنفسك.");
         if (!isGlobalAdmin(actor) && grant.grantedByVolunteer !== actor.volunteerId) throw forbidden();
         await platformStore.revokeGrant(grant.id, label);
         await audit("permission.revoke", person.id, { permission: grant.permission, id: grant.id });
         return json({ revoked: true });
+      }
+
+      if (action === "restore-defaults") {
+        if (!isGlobalAdmin(actor) && !canAny(actor, "permissions.manage")) throw forbidden();
+        const { person, assignments } = await loadTarget(platformStore, actor, input.volunteerId);
+        if (isProtectedLead(assignments) && !isSuperAdmin(actor)) throw forbidden();
+        if (person.id === actor.volunteerId) throw forbidden("لا يمكنك تعديل صلاحياتك بنفسك.");
+        const count = await platformStore.revokeAllGrantsForVolunteer(person.id, label);
+        await audit("permission.restore-defaults", person.id, { count });
+        return json({ restored: true, count });
+      }
+
+      if (action === "set-super-admin") {
+        if (!isSuperAdmin(actor)) throw forbidden("هذه الصلاحية محصورة بأدمن المنصة.");
+        const { person } = await loadTarget(platformStore, actor, input.volunteerId);
+        if (person.id === actor.volunteerId) throw forbidden("لا يمكنك تعديل صلاحية السوبر أدمن لحسابك.");
+        const account = await platformStore.accountForVolunteer(person.id);
+        if (!account) throw new TeamError("يجب إنشاء حساب دخول لهذا الشخص أولًا.", 400);
+        const enabled = input.enabled === true;
+        await platformStore.setSuperAdmin(account.accountId, enabled);
+        await audit("account.super-admin", person.id, { username: account.username, enabled });
+        return json({ saved: true, enabled });
       }
 
       if (action === "restore") {
@@ -337,10 +542,45 @@ export function createAdminHandler(teamStore, platformStore) {
 
       if (action === "settings") {
         if (!canAny(actor, "settings.manage")) throw forbidden();
-        if (input.key !== "directory.crossSector" || !["none", "leads", "all"].includes(input.value)) throw new TeamError("قيمة غير صالحة.");
-        await platformStore.setSetting(input.key, input.value, label);
-        await audit("settings.update", null, { key: input.key, value: input.value });
-        return json({ saved: true });
+        if (input.key === "directory.crossSector") {
+          if (!["none", "leads", "all"].includes(input.value)) throw new TeamError("قيمة غير صالحة.");
+          await platformStore.setSetting(input.key, input.value, label);
+          await audit("settings.update", null, { key: input.key, value: input.value });
+          return json({ saved: true });
+        }
+        if (input.key === "dashboard.sections") {
+          const allowedIds = new Set(["welcome", "role", "community", "achievements", "forms"]);
+          const allowedAudiences = new Set(["all", "leads", "volunteers", "university", "central"]);
+          if (!Array.isArray(input.value) || !input.value.length) throw new TeamError("قائمة الأقسام غير صالحة.");
+          const cleaned = input.value
+            .filter((s) => s && allowedIds.has(s.id))
+            .map((s, idx) => ({
+              id: s.id,
+              title: typeof s.title === "string" && s.title.trim() ? s.title.trim().slice(0, 80) : s.id,
+              visible: Boolean(s.visible),
+              order: Number.isFinite(Number(s.order)) ? Number(s.order) : idx + 1,
+              audience: allowedAudiences.has(s.audience) ? s.audience : "all",
+            }));
+          await platformStore.setSetting(input.key, cleaned, label);
+          await audit("settings.update", null, { key: input.key });
+          return json({ saved: true });
+        }
+        if (input.key === "public.homeVolunteerForm") {
+          const v = input.value || {};
+          const cleaned = {
+            enabled: Boolean(v.enabled),
+            formSlug: typeof v.formSlug === "string" ? v.formSlug.trim().slice(0, 64) : "volunteer",
+            eyebrow: typeof v.eyebrow === "string" ? v.eyebrow.trim().slice(0, 80) : "كُنْ جُزْءًا مِنَ الأَثَرِ",
+            title: typeof v.title === "string" ? v.title.trim().slice(0, 120) : "فرصة للتطوع في صحوة",
+            description: typeof v.description === "string" ? v.description.trim().slice(0, 300) : "",
+            buttonText: typeof v.buttonText === "string" ? v.buttonText.trim().slice(0, 80) : "فرصة للتطوع في صحوة",
+            placement: ["bottom", "after-hero", "after-vision"].includes(v.placement) ? v.placement : "bottom",
+          };
+          await platformStore.setSetting(input.key, cleaned, label);
+          await audit("settings.update", null, { key: input.key, formSlug: cleaned.formSlug });
+          return json({ saved: true });
+        }
+        throw new TeamError("إعداد غير معروف.");
       }
 
       return json({ error: "إجراء غير معروف." }, 400);

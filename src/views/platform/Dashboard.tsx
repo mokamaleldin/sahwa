@@ -253,73 +253,136 @@ interface Props {
   reviewActivity: boolean;
   boardMember: boolean;
   general: StructureEntry | null;
+  sections?: string[];
   children: ReactNode;
 }
-export default function Dashboard({ name, women = false, roles, owner, reviewActivity, boardMember, general, children }: Props) {
+
+const DEFAULT_SECTION_ORDER = ["welcome", "role", "community", "achievements"];
+
+export default function Dashboard({
+  name,
+  women = false,
+  roles,
+  owner,
+  reviewActivity,
+  boardMember,
+  general,
+  sections = DEFAULT_SECTION_ORDER,
+  children,
+}: Props) {
   const firstName = name.trim().split(/\s+/)[0];
-  return (
-    <>
-      <section className="platform-welcome-hero dashboard-welcome">
-        <div className="platform-welcome-main">
-          <h1 className="font-heading">
-            {women ? `أهلًا بكِ يا ${firstName} في صحوتكِ` : `أهلًا بك يا ${firstName} في صحوتك`}
-          </h1>
-          <p>
-            {women
-              ? "جزاكِ الله خيرًا على ما تبذلينه من وقتكِ وجهدكِ في صحوة"
-              : "جزاك الله خيرًا على ما تبذله من وقتك وجهدك في صحوة"}
-          </p>
-          <div className="dashboard-daily-message">
-            <p>
-              <strong>قال رسول الله ﷺ:</strong>
-            </p>
-            <p className="dashboard-verse">
-              «فوالله لأن يهدي الله بك رجلًا واحدًا خير لك من حمر النعم» — متفق عليه.
-            </p>
-            <p>
+
+  const renderSection = (id: string) => {
+    if (id === "welcome") {
+      return (
+        <section key="welcome" className="platform-welcome-hero dashboard-welcome" style={{ padding: "20px 24px" }}>
+          <div className="platform-welcome-main">
+            <h1 className="font-heading text-xl sm:text-2xl m-0 mb-1">
+              {women ? `أهلًا بكِ يا ${firstName} في صحوتكِ` : `أهلًا بك يا ${firstName} في صحوتك`}
+            </h1>
+            <p className="text-sm m-0">
               {women
-                ? "لعل لقاءً ساهمتِ في إقامته، أو كلمةً ساعدتِ في إيصالها، أو جهدًا بذلتِه ولم يلتفت إليه أحد، يكون سببًا في صلاح إنسان، وأثرًا يمتد إلى ما بعد عمركِ."
-                : "لعل لقاءً ساهمت في إقامته، أو كلمةً ساعدت في إيصالها، أو جهدًا بذلته ولم يلتفت إليه أحد، يكون سببًا في صلاح إنسان، وأثرًا يمتد إلى ما بعد عمرك."}
+                ? "جزاكِ الله خيرًا على ما تبذلينه من وقتكِ وجهدكِ في صحوة"
+                : "جزاك الله خيرًا على ما تبذله من وقتك وجهدك في صحوة"}
             </p>
-            <p className="mt-2">
-              {women ? "بارك الله في وقتكِ وعملكِ، وتقبّل منكِ." : "بارك الله في وقتك وعملك، وتقبّل منك."}
-            </p>
+            <div className="dashboard-daily-message" style={{ marginTop: 12, paddingTop: 10 }}>
+              <p className="text-xs sm:text-sm m-0 mb-1">
+                <strong>قال رسول الله ﷺ:</strong>
+              </p>
+              <p className="dashboard-verse text-base sm:text-lg m-0 mb-1.5">
+                «فوالله لأن يهدي الله بك رجلًا واحدًا خير لك من حمر النعم» — متفق عليه.
+              </p>
+              <p className="text-xs sm:text-sm m-0 leading-relaxed">
+                {women
+                  ? "لعل لقاءً ساهمتِ في إقامته، أو كلمةً ساعدتِ في إيصالها، أو جهدًا بذلتِه ولم يلتفت إليه أحد، يكون سببًا في صلاح إنسان، وأثرًا يمتد إلى ما بعد عمركِ. بارك الله في وقتكِ وعملكِ، وتقبّل منكِ."
+                  : "لعل لقاءً ساهمت في إقامته، أو كلمةً ساعدت في إيصالها، أو جهدًا بذلته ولم يلتفت إليه أحد، يكون سببًا في صلاح إنسان، وأثرًا يمتد إلى ما بعد عمرك. بارك الله في وقتك وعملك، وتقبّل منك."}
+              </p>
+            </div>
           </div>
-        </div>
-      </section>
-      {!owner&&<Link href="/team/account?tab=achievements" className="platform-card mb-4 flex items-center justify-between gap-3"><div><strong className="font-heading text-brand-primary">مسيرة عطائك في صحوة</strong><p className="platform-muted text-sm">مساهماتك وأوسمتك وشهادات المشاركة.</p></div><span className="team-text-button">إنجازاتي ←</span></Link>}
-      {children}
-      <section aria-labelledby="my-role">
-        <h2 id="my-role" className="platform-section-title font-heading">
-          دوري في صحوة
-        </h2>
-        {reviewActivity && (
-          <p className="platform-notice">
-            صلاحيات العمل معلّقة بسبب حالة النشاط. يُرجى مراجعة تكليفك مع مسؤولك.
-          </p>
-        )}
-        {roles.length ? (
-          <div className="dashboard-roles">
-            {roles.map((role) => (
-              <RoleCard key={role.id} role={role} />
-            ))}
-          </div>
-        ) : (
-          <>
-            <p className="platform-muted">
-              {owner ? "حساب إدارة المنصة" : "لم يُسند إليك دور تنظيمي بعد."}
+        </section>
+      );
+    }
+
+    if (id === "role") {
+      return (
+        <section key="role" aria-labelledby="my-role">
+          <h2 id="my-role" className="platform-section-title font-heading mt-0">
+            دوري في صحوة
+          </h2>
+          {reviewActivity && (
+            <p className="platform-notice">
+              صلاحيات العمل معلّقة بسبب حالة النشاط. يُرجى مراجعة تكليفك مع مسؤولك.
             </p>
-            {!owner && general && <Topic title={general.title} blocks={general.blocks} wide />}
-          </>
-        )}
-        <div className="platform-row mt-4">
-          <Link className="team-text-button" href="/team/guide">
-            {boardMember
-              ? "مجلس الإدارة المركزي واتخاذ القرار — لائحة صحوة"
-              : "الهيكل وقواعد اتخاذ القرار — لائحة صحوة"}
+          )}
+          {roles.length ? (
+            <div className="dashboard-roles">
+              {roles.map((role) => (
+                <RoleCard key={role.id} role={role} />
+              ))}
+            </div>
+          ) : (
+            <>
+              <p className="platform-muted">
+                {owner ? "حساب إدارة المنصة" : "لم يُسند إليك دور تنظيمي بعد."}
+              </p>
+              {!owner && general && <Topic title={general.title} blocks={general.blocks} wide />}
+            </>
+          )}
+          <div className="platform-row mt-4">
+            <Link className="team-text-button" href="/team/guide">
+              {boardMember
+                ? "مجلس الإدارة المركزي واتخاذ القرار — لائحة صحوة"
+                : "الهيكل وقواعد اتخاذ القرار — لائحة صحوة"}
+            </Link>
+          </div>
+        </section>
+      );
+    }
+
+    if (id === "community") {
+      return <div key="community">{children}</div>;
+    }
+
+    if (id === "achievements" && !owner) {
+      return (
+        <section key="achievements" aria-label="مسيرة عطائك في صحوة">
+          <Link
+            href="/team/account?tab=achievements"
+            className="platform-card flex flex-wrap items-center justify-between gap-3 py-4 px-5 hover:border-[#D6AD63] transition-colors"
+          >
+            <div>
+              <strong className="font-heading text-base text-brand-primary block">مسيرة عطائك في صحوة</strong>
+              <p className="platform-muted text-xs sm:text-sm m-0 mt-0.5">
+                عرض مساهماتك وأوسمتك وشهادات المشاركة.
+              </p>
+            </div>
+            <span className="team-text-button">إنجازاتي ←</span>
           </Link>
-        </div>
-      </section>
-    </>
-  );
+        </section>
+      );
+    }
+
+    if (id === "forms") {
+      return (
+        <section key="forms" aria-label="النماذج">
+          <Link
+            href="/team/forms"
+            className="platform-card flex flex-wrap items-center justify-between gap-3 py-4 px-5 hover:border-[#D6AD63] transition-colors"
+          >
+            <div>
+              <strong className="font-heading text-base text-brand-primary block">النماذج والطلبات</strong>
+              <p className="platform-muted text-xs sm:text-sm m-0 mt-0.5">
+                شارك أفكارك ومبادراتك وتابع حالة طلباتك.
+              </p>
+            </div>
+            <span className="team-text-button">فتح النماذج ←</span>
+          </Link>
+        </section>
+      );
+    }
+
+    return null;
+  };
+
+  return <div className="space-y-7">{sections.map(renderSection)}</div>;
 }
