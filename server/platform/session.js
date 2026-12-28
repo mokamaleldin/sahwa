@@ -15,11 +15,18 @@ export async function actorFromRow(row, store) {
   const [assignments, grants] = await Promise.all([store.assignmentsOf(row.id), store.grantsOf(row.id)]);
   const actor = {
     kind: "account",
+    accountType: "volunteer",
     id: row.id,
+    userId: row.accountId,
     volunteerId: row.id,
     accountId: row.accountId,
     username: row.username,
     email: row.email,
+    phone: row.phoneE164 || row.phone || "",
+    emailVerified: Boolean(row.emailVerifiedAt),
+    pendingEmail: row.pendingEmail || null,
+    deletionRequestedAt: row.deletionRequestedAt || null,
+    marketingConsent: Boolean(row.marketingConsent),
     fullName: row.fullName,
     university: row.university,
     gender: row.gender,
@@ -27,6 +34,7 @@ export async function actorFromRow(row, store) {
     membershipLevel: row.membershipLevel,
     status: row.status,
     isTest: row.isTest,
+    isDemo: Boolean(row.isDemo),
     isSuperAdmin: Boolean(row.isSuperAdmin),
     mustChangePassword: row.mustChangePassword,
     formInbox: false,
@@ -34,7 +42,42 @@ export async function actorFromRow(row, store) {
     grants,
   };
   actor.permissions = buildPermissions(actor);
-  if (store.forms && store.routedSubmissions) actor.formInbox = await mayReceiveForms(actor,store);
+  if (store.forms && store.routedSubmissions) actor.formInbox = await mayReceiveForms(actor, store);
+  return actor;
+}
+
+// Public student account: unified identity in sahwa_accounts with zero internal
+// volunteer/admin permissions until explicitly linked by an administrator.
+function studentActor(row) {
+  const actor = {
+    kind: "student",
+    accountType: "student",
+    id: row.accountId,
+    userId: row.accountId,
+    volunteerId: null,
+    accountId: row.accountId,
+    username: row.username,
+    email: row.email || "",
+    phone: row.phoneE164 || "",
+    emailVerified: Boolean(row.emailVerifiedAt),
+    pendingEmail: row.pendingEmail || null,
+    deletionRequestedAt: row.deletionRequestedAt || null,
+    marketingConsent: Boolean(row.marketingConsent),
+    fullName: row.displayName || row.username,
+    university: row.studentUniversity || "",
+    gender: row.studentGender || "",
+    sector: sectorForGender(row.studentGender),
+    membershipLevel: null,
+    status: row.accountStatus,
+    isTest: false,
+    isDemo: Boolean(row.isDemo),
+    isSuperAdmin: false,
+    mustChangePassword: false,
+    formInbox: false,
+    assignments: [],
+    grants: [],
+  };
+  actor.permissions = buildPermissions(actor);
   return actor;
 }
 
@@ -43,17 +86,26 @@ export async function actorFromRow(row, store) {
 function ownerActor(row) {
   const actor = {
     kind: "owner",
+    accountType: "owner",
     id: row.accountId,
+    userId: row.accountId,
     volunteerId: null,
     accountId: row.accountId,
     username: row.username,
     email: row.email,
+    phone: row.phoneE164 || "",
+    emailVerified: true,
+    pendingEmail: row.pendingEmail || null,
+    deletionRequestedAt: null,
+    marketingConsent: false,
     fullName: row.displayName || "المسؤول العام",
-    university: "",
+    university: row.studentUniversity || "",
+    gender: row.studentGender || "",
     sector: null,
     membershipLevel: null,
     status: null,
     isTest: false,
+    isDemo: false,
     isSuperAdmin: true,
     mustChangePassword: row.mustChangePassword,
     formInbox: false,
@@ -64,8 +116,8 @@ function ownerActor(row) {
   return actor;
 }
 
-// Resolves the signed-in person from the session cookie, checking account
-// status, session version and archive state on every request.
+// Resolves the signed-in person from the session cookie or Bearer token, checking
+// account status, session version and archive state on every request.
 export async function currentActor(request, { platformStore }) {
   const token = readSessionToken(request);
   if (!token || !platformStore) return null;
@@ -76,20 +128,26 @@ export async function currentActor(request, { platformStore }) {
     // Never silently fall back to owner privileges when a preview expires or
     // its target becomes unavailable. The owner must explicitly exit or log in.
     if (!row.previewValid || row.mustChangePassword) return null;
-    const target=await platformStore.previewAccount(row.previewVolunteerId);
+    const target = await platformStore.previewAccount(row.previewVolunteerId);
     if (!target) return null;
-    const actor=await actorFromRow(target, platformStore);
-    return {...actor,preview:{expiresAt:row.previewExpiresAt}};
+    const actor = await actorFromRow(target, platformStore);
+    return { ...actor, preview: { expiresAt: row.previewExpiresAt } };
   }
-  if (!row.id || row.archivedAt) return null;
+  if (row.accountType === "student" || !row.id) {
+    if (row.accountType === "student") return studentActor(row);
+    return null;
+  }
+  if (row.archivedAt) return null;
   return actorFromRow(row, platformStore);
 }
 
-export async function requireActor(request, stores, { allowPasswordChange = false } = {}) {
+export async function requireActor(request, stores, { allowPasswordChange = false, allowStudent = false } = {}) {
   const actor = await currentActor(request, stores);
-  if (!actor) throw new TeamError("سجّل الدخول للوصول إلى مساحة الفريق.", 401, "UNAUTHORIZED");
-  if (actor.preview && !["GET","HEAD","OPTIONS"].includes(request.method))
-    throw new TeamError("أنت في وضع المعاينة للقراءة فقط. ارجع إلى حساب الإدارة لتنفيذ التعديلات.",403,"PREVIEW_READ_ONLY");
+  if (!actor) throw new TeamError("سجّل الدخول للوصول إلى هذه الصفحة.", 401, "UNAUTHORIZED");
+  if (!allowStudent && actor.kind === "student")
+    throw new TeamError("هذه المساحة مخصصة لأعضاء فريق صحوة فقط.", 403, "FORBIDDEN");
+  if (actor.preview && !["GET", "HEAD", "OPTIONS"].includes(request.method))
+    throw new TeamError("أنت في وضع المعاينة للقراءة فقط. ارجع إلى حساب الإدارة لتنفيذ التعديلات.", 403, "PREVIEW_READ_ONLY");
   if (actor.mustChangePassword && !allowPasswordChange)
     throw new TeamError("غيّر كلمة المرور المؤقتة أولًا.", 403, "PASSWORD_CHANGE_REQUIRED");
   return actor;
@@ -99,11 +157,16 @@ export function forbidden(message = "لا تملك صلاحية لهذا الإ�
   return new TeamError(message, 403, "FORBIDDEN");
 }
 
-export async function createAccountSession(accountId, remember, request, store) {
+export async function createAccountSessionWithToken(accountId, remember, request, store) {
   const lifetime = remember ? REMEMBER_SECONDS : SESSION_SECONDS;
   const token = randomBytes(32).toString("base64url");
   await store.saveAccountSession(tokenHash(token), accountId, new Date(Date.now() + lifetime * 1000).toISOString());
-  return sessionCookie(token, lifetime, remember, request);
+  return { cookie: sessionCookie(token, lifetime, remember, request), token, expiresIn: lifetime };
+}
+
+export async function createAccountSession(accountId, remember, request, store) {
+  const { cookie } = await createAccountSessionWithToken(accountId, remember, request, store);
+  return cookie;
 }
 
 // Readable one-time activation secret, unique per call. Never stored in
@@ -128,6 +191,22 @@ export function validateNewPassword(password, username = "") {
 }
 
 export function navFor(actor) {
+  if (actor.kind === "student") {
+    return {
+      dashboard: false,
+      community: false,
+      workspace: false,
+      directory: false,
+      guide: false,
+      forms: false,
+      inbox: false,
+      manageForms: false,
+      profile: false,
+      achievements: false,
+      admin: false,
+      globalAdmin: false,
+    };
+  }
   const has = (permission) => canAny(actor, permission);
   const admin = ADMIN_PERMISSIONS.some(has);
   return {
@@ -148,20 +227,25 @@ export function navFor(actor) {
 
 export function sessionUser(actor) {
   const nav = navFor(actor);
-  const ws = workspaceData(actor);
+  const ws = actor.kind === "student" ? [] : workspaceData(actor);
   return {
     id: actor.id,
+    userId: actor.userId || actor.accountId || actor.id,
     fullName: actor.fullName,
     email: actor.email || "",
+    phone: actor.phone || "",
+    emailVerified: Boolean(actor.emailVerified),
     username: actor.username,
     kind: actor.kind,
+    accountType: actor.accountType || (actor.kind === "owner" ? "owner" : actor.kind === "student" ? "student" : "volunteer"),
     isSuperAdmin: actor.kind === "owner" || actor.isSuperAdmin === true,
-    accessRole: nav.admin ? "admin" : "volunteer",
-    university: actor.university,
-    isTest: actor.isTest,
-    mustChangePassword: actor.mustChangePassword,
+    accessRole: actor.kind === "student" ? "student" : nav.admin ? "admin" : "volunteer",
+    university: actor.university || "",
+    gender: actor.gender || "",
+    isTest: Boolean(actor.isTest),
+    mustChangePassword: Boolean(actor.mustChangePassword),
     nav,
-    ...(actor.preview ? {preview:actor.preview} : {}),
+    ...(actor.preview ? { preview: actor.preview } : {}),
     workspaceTools: ws.map(({ id, title, href }) => ({ id, title, href })),
   };
 }

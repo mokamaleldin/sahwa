@@ -32,6 +32,8 @@ export async function testDatabase({sharedEmail='sahwa@example.invalid',legacySe
  await db.exec(await readFile(new URL('../../db/migrations/021-super-admin-and-sections.sql',import.meta.url),'utf8'));
  await db.exec(await readFile(new URL('../../db/migrations/022-sahwa-forms-v2.sql',import.meta.url),'utf8'));
  await db.exec(await readFile(new URL('../../db/migrations/023-organizational-history.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('../../db/migrations/024-public-accounts.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('../../db/migrations/025-programs-ramadan-mvp.sql',import.meta.url),'utf8'));
  const sql=pgliteClient(db);
  return {db,sql,store:createTeamStore(()=>sql)};
 }

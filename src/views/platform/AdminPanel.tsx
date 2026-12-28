@@ -74,6 +74,15 @@ const ACTIONS: Record<string, string> = {
   "post.publish": "نشر مستجد",
   "post.edit": "تعديل مستجد",
   "post.delete": "حذف مستجد",
+  "student.register": "تسجيل حساب طلابي",
+  "student.status-changed": "تغيير حالة حساب طلابي",
+  "student.linked-to-volunteer": "ربط حساب طلابي بمتطوع",
+  "program.create": "إنشاء برنامج تفاعلي",
+  "program.update": "تحديث إعدادات برنامج",
+  "program.points-adjust": "تعديل نقاط برنامج",
+  "program.points-reverse": "عكس عملية نقاط",
+  "program.match-approve": "اعتماد نتيجة مباراة",
+  "program.community-project-review": "مراجعة مشروع مجتمعي",
 };
 
 const DETAIL_LABELS: Record<string, string> = {
@@ -130,6 +139,7 @@ function formatDetails(details: Json) {
 }
 
 const OVERVIEW_SECTIONS = [
+  { title: "إدارة البرامج التفاعلية (رمضان)", desc: "إدارة برنامج رمضان، الحسابات الطلابية، المهام، البازل، المسابقات، وسجل النقاط.", href: "/team/programs" },
   { title: "إدارة المتطوعين والأعضاء", desc: "سجلات المتطوعين، الأدوار، الحسابات، والمسيرة التنظيمية.", href: "/team/volunteers" },
   { title: "دليل فريق صحوة والجامعات", desc: "استعراض الأعضاء والجامعات والفروع المسجلة.", href: "/team/people" },
   { title: "إدارة الأنشطة والفعاليات", desc: "متابعة الفعاليات الجامعية والمركزية ونشرها.", href: "/team/events" },

@@ -20,7 +20,12 @@ export function createPlatformStore(getClient = getSql) {
     // Sessions and accounts
     async sessionAccount(hash) {
       return one(
-        `SELECT c.id AS "accountId", c.username, c.email, c.is_owner AS "isOwner", c.is_super_admin AS "isSuperAdmin", c.display_name AS "displayName", c.status AS "accountStatus", c.must_change_password AS "mustChangePassword", s.preview_volunteer_id AS "previewVolunteerId", s.preview_expires_at AS "previewExpiresAt", (s.preview_expires_at > now()) AS "previewValid", ${PERSON}
+        `SELECT c.id AS "accountId", c.username, c.email, c.is_owner AS "isOwner", c.is_super_admin AS "isSuperAdmin",
+           c.account_type AS "accountType", c.phone_e164 AS "phoneE164", c.email_verified_at AS "emailVerifiedAt",
+           c.pending_email AS "pendingEmail", c.university AS "studentUniversity", c.gender AS "studentGender",
+           c.marketing_consent AS "marketingConsent", c.deletion_requested_at AS "deletionRequestedAt", c.is_demo AS "isDemo",
+           c.display_name AS "displayName", c.status AS "accountStatus", c.must_change_password AS "mustChangePassword",
+           s.preview_volunteer_id AS "previewVolunteerId", s.preview_expires_at AS "previewExpiresAt", (s.preview_expires_at > now()) AS "previewValid", ${PERSON}
          FROM sahwa_account_sessions s JOIN sahwa_accounts c ON c.id=s.account_id LEFT JOIN sahwa_volunteers v ON v.id=c.volunteer_id
          WHERE s.token_hash=$1 AND s.expires_at>now() AND s.session_version=c.session_version`,
         [hash],
@@ -77,17 +82,42 @@ export function createPlatformStore(getClient = getSql) {
     async deleteAccountSession(hash) {
       await query("DELETE FROM sahwa_account_sessions WHERE token_hash=$1", [hash]);
     },
-    // Login by e-mail or username.
+    // Login by e-mail, normalized E.164 phone number, or username.
     async accountForLogin(identifier) {
       return one(
-        `SELECT c.id AS "accountId", c.password_hash AS "passwordHash", c.status AS "accountStatus", c.temporary_expires_at AS "temporaryExpiresAt", c.must_change_password AS "mustChangePassword", c.is_owner AS "isOwner", v.archived_at AS "archivedAt"
+        `SELECT c.id AS "accountId", c.password_hash AS "passwordHash", c.status AS "accountStatus",
+           c.temporary_expires_at AS "temporaryExpiresAt", c.must_change_password AS "mustChangePassword",
+           c.is_owner AS "isOwner", c.account_type AS "accountType", c.email, c.email_verified_at AS "emailVerifiedAt",
+           v.archived_at AS "archivedAt"
          FROM sahwa_accounts c LEFT JOIN sahwa_volunteers v ON v.id=c.volunteer_id
-         WHERE (c.username=$1 OR c.email=$1) AND (c.is_owner OR v.id IS NOT NULL)`,
+         WHERE (c.username=$1 OR c.email=$1 OR c.phone_e164=$1)
+           AND (c.is_owner OR c.account_type='student' OR v.id IS NOT NULL)`,
         [identifier],
       );
     },
-    async emailTaken(email) {
-      return Boolean(await one("SELECT 1 AS x FROM sahwa_accounts WHERE email=$1", [email]));
+    async accountByEmail(email) {
+      return one(
+        `SELECT c.id AS "accountId", c.email, c.email_verified_at AS "emailVerifiedAt", c.status AS "accountStatus",
+           c.account_type AS "accountType", c.display_name AS "displayName"
+         FROM sahwa_accounts c WHERE c.email=$1`,
+        [email],
+      );
+    },
+    async emailTaken(email, excludeAccountId = null) {
+      return Boolean(
+        await one(
+          "SELECT 1 AS x FROM sahwa_accounts WHERE email=$1 AND ($2::uuid IS NULL OR id<>$2)",
+          [email, excludeAccountId],
+        ),
+      );
+    },
+    async phoneTaken(phoneE164, excludeAccountId = null) {
+      return Boolean(
+        await one(
+          "SELECT 1 AS x FROM sahwa_accounts WHERE phone_e164=$1 AND ($2::uuid IS NULL OR id<>$2)",
+          [phoneE164, excludeAccountId],
+        ),
+      );
     },
     async accountPasswordHash(accountId) {
       return (await one("SELECT password_hash AS hash FROM sahwa_accounts WHERE id=$1", [accountId]))?.hash;
@@ -100,9 +130,96 @@ export function createPlatformStore(getClient = getSql) {
     },
     async createAccount({ volunteerId, username, email = null, passwordHash, mustChange, expiresAt, createdBy }) {
       return one(
-        `INSERT INTO sahwa_accounts(id,volunteer_id,username,email,password_hash,must_change_password,temporary_expires_at,created_by,last_reset_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,now()) ON CONFLICT DO NOTHING RETURNING id`,
-        [randomUUID(), volunteerId, username, email, passwordHash, mustChange, expiresAt, createdBy],
+        `INSERT INTO sahwa_accounts(id,volunteer_id,username,email,password_hash,must_change_password,temporary_expires_at,created_by,last_reset_at,account_type,email_verified_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,now(),'volunteer',$9) ON CONFLICT DO NOTHING RETURNING id`,
+        [randomUUID(), volunteerId, username, email, passwordHash, mustChange, expiresAt, createdBy, email ? new Date().toISOString() : null],
+      );
+    },
+    async createStudentAccount({ fullName, username, email, phoneE164, university, gender, passwordHash, marketingConsent = false, emailVerified = false, isDemo = false }) {
+      return one(
+        `INSERT INTO sahwa_accounts(
+           id, volunteer_id, username, email, phone_e164, display_name, university, gender,
+           password_hash, must_change_password, status, account_type, marketing_consent,
+           email_verified_at, created_by, is_demo
+         ) VALUES ($1,NULL,$2,$3,$4,$5,$6,$7,$8,false,'active','student',$9,$10,'self-register',$11)
+         RETURNING id`,
+        [randomUUID(), username, email, phoneE164, fullName, university, gender, passwordHash, Boolean(marketingConsent), emailVerified ? new Date().toISOString() : null, Boolean(isDemo)],
+      );
+    },
+    async updateStudentAccount(accountId, { fullName, phoneE164, university, gender, marketingConsent }) {
+      const rows = await query(
+        `UPDATE sahwa_accounts
+         SET display_name=$2, phone_e164=$3, university=$4, gender=$5, marketing_consent=$6, updated_at=now()
+         WHERE id=$1 RETURNING id, display_name AS "fullName", phone_e164 AS "phoneE164", university, gender, marketing_consent AS "marketingConsent"`,
+        [accountId, fullName, phoneE164, university, gender, Boolean(marketingConsent)],
+      );
+      if (!rows.length) throw conflict();
+      return rows[0];
+    },
+    async setPendingEmail(accountId, pendingEmail) {
+      await query("UPDATE sahwa_accounts SET pending_email=$2, updated_at=now() WHERE id=$1", [accountId, pendingEmail]);
+    },
+    async markEmailVerified(accountId) {
+      await query("UPDATE sahwa_accounts SET email_verified_at=COALESCE(email_verified_at, now()), updated_at=now() WHERE id=$1", [accountId]);
+    },
+    async applyEmailChange(accountId, newEmail) {
+      await query("UPDATE sahwa_accounts SET email=$2, pending_email=NULL, email_verified_at=now(), updated_at=now() WHERE id=$1", [accountId, newEmail]);
+    },
+    async requestAccountDeletion(accountId) {
+      await query("UPDATE sahwa_accounts SET deletion_requested_at=COALESCE(deletion_requested_at, now()), updated_at=now() WHERE id=$1", [accountId]);
+    },
+    async linkAccountToVolunteer(accountId, volunteerId) {
+      const rows = await query(
+        `UPDATE sahwa_accounts SET volunteer_id=$2, account_type='volunteer', updated_at=now()
+         WHERE id=$1 AND volunteer_id IS NULL AND NOT is_owner RETURNING id`,
+        [accountId, volunteerId],
+      );
+      if (!rows.length) throw new TeamError("تعذر ربط الحساب. ربما مرتبط بالفعل بمتطوع آخر.", 409);
+    },
+    async createAuthToken({ tokenHash: hash, accountId, purpose, targetEmail = null, expiresAt }) {
+      await query(
+        `INSERT INTO sahwa_auth_tokens(token_hash, account_id, purpose, target_email, expires_at)
+         VALUES ($1,$2,$3,$4,$5)`,
+        [hash, accountId, purpose, targetEmail, expiresAt],
+      );
+    },
+    async consumeAuthToken(hash, purpose) {
+      return one(
+        `UPDATE sahwa_auth_tokens SET used_at=now()
+         WHERE token_hash=$1 AND purpose=$2 AND used_at IS NULL AND expires_at>now()
+         RETURNING account_id AS "accountId", target_email AS "targetEmail"`,
+        [hash, purpose],
+      );
+    },
+    async createUniversityRequest({ universityName, city = "", accountId = null, requesterEmail = "" }) {
+      return (
+        await one(
+          `INSERT INTO sahwa_university_requests(id, university_name, city, requester_account_id, requester_email)
+           VALUES ($1,$2,$3,$4,$5) RETURNING id`,
+          [randomUUID(), universityName, city, accountId, requesterEmail],
+        )
+      ).id;
+    },
+    async listUniversityRequests() {
+      return query(
+        `SELECT id, university_name AS "universityName", city, requester_email AS "requesterEmail", status, reviewed_by AS "reviewedBy", created_at AS "createdAt"
+         FROM sahwa_university_requests ORDER BY created_at DESC LIMIT 100`,
+      );
+    },
+    async listStudentAccounts({ includeDemo = false } = {}) {
+      return query(
+        `SELECT c.id AS "accountId", c.username, c.email, c.phone_e164 AS "phoneE164",
+           COALESCE(v.full_name, c.display_name) AS "fullName",
+           CASE WHEN c.volunteer_id IS NOT NULL THEN v.university ELSE c.university END AS university,
+           CASE WHEN c.volunteer_id IS NOT NULL THEN v.gender ELSE c.gender END AS gender,
+           c.account_type AS "accountType", c.volunteer_id AS "volunteerId",
+           c.status AS "accountStatus", c.email_verified_at AS "emailVerifiedAt",
+           c.deletion_requested_at AS "deletionRequestedAt", c.created_at AS "createdAt", c.last_login_at AS "lastLoginAt",
+           c.is_demo AS "isDemo"
+         FROM sahwa_accounts c LEFT JOIN sahwa_volunteers v ON v.id=c.volunteer_id
+         WHERE NOT c.is_owner AND ($1::boolean OR NOT c.is_demo)
+         ORDER BY c.created_at DESC`,
+        [includeDemo],
       );
     },
     async resetAccount(accountId, passwordHash, expiresAt, mustChange = true) {

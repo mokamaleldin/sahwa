@@ -5,6 +5,9 @@ import { HOME_DESCRIPTION, SITE_URL, pageMetadata } from "../lib/seo";
 import { platformStore } from "../../server/platform/store.js";
 import { DEFAULT_HOME_VOLUNTEER_CONFIG, type HomeVolunteerConfig } from "../components/Home/VolunteerSection";
 
+import { programStore } from "../../server/programs/store.js";
+import type { HomeProgramSpotlight } from "../views/Home";
+
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
@@ -18,11 +21,24 @@ export const metadata: Metadata = {
 
 export default async function Page() {
   let volunteerConfig: HomeVolunteerConfig = DEFAULT_HOME_VOLUNTEER_CONFIG;
+  let featuredPrograms: HomeProgramSpotlight[] = [];
   try {
-    const saved = await platformStore.setting("public.homeVolunteerForm", DEFAULT_HOME_VOLUNTEER_CONFIG);
+    const [saved, programs] = await Promise.all([
+      platformStore.setting("public.homeVolunteerForm", DEFAULT_HOME_VOLUNTEER_CONFIG),
+      programStore.listPrograms({ publicOnly: true }),
+    ]);
     if (saved && typeof saved === "object") {
       volunteerConfig = { ...DEFAULT_HOME_VOLUNTEER_CONFIG, ...saved };
     }
+    featuredPrograms = (programs as Array<HomeProgramSpotlight & { showOnHome?: boolean }>)
+      .filter((p) => p.showOnHome)
+      .map((p) => ({
+        slug: p.slug,
+        name: p.name,
+        subtitle: p.subtitle,
+        description: p.description,
+        status: p.status,
+      }));
   } catch {
     // Fallback to default config if DB is unavailable
   }
@@ -42,7 +58,7 @@ export default async function Page() {
           about: { "@id": SITE_URL + "/#organization" },
         }}
       />
-      <View volunteerConfig={volunteerConfig} />
+      <View volunteerConfig={volunteerConfig} featuredPrograms={featuredPrograms} />
     </>
   );
 }

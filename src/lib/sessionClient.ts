@@ -1,7 +1,7 @@
 export type SessionStatus = 'loading' | 'authenticated' | 'anonymous' | 'error';
 export interface SessionNav { dashboard: boolean; community: boolean; workspace: boolean; directory: boolean; guide: boolean; forms: boolean; manageForms?: boolean; inbox?: boolean; profile: boolean; achievements: boolean; admin: boolean; globalAdmin: boolean }
 export interface WorkspaceToolSummary { id: string; title: string; href: string }
-export interface SessionUser { id: string; fullName: string; email: string; accessRole: 'admin' | 'volunteer'; university: string; username?: string | null; kind?: 'owner' | 'shared' | 'account'; isTest?: boolean; mustChangePassword?: boolean; nav?: SessionNav; workspaceTools?: WorkspaceToolSummary[]; preview?: {expiresAt:string} }
+export interface SessionUser { id: string; userId?: string; fullName: string; email: string; phone?: string; emailVerified?: boolean; accessRole: 'admin' | 'volunteer' | 'student'; accountType?: 'owner' | 'volunteer' | 'student'; university: string; gender?: string; username?: string | null; kind?: 'owner' | 'shared' | 'account' | 'student'; isTest?: boolean; mustChangePassword?: boolean; nav?: SessionNav; workspaceTools?: WorkspaceToolSummary[]; preview?: {expiresAt:string} }
 export interface SessionSnapshot { status: SessionStatus; error: string; user: SessionUser | null }
 const INITIAL: SessionSnapshot = { status: 'loading', error: '', user: null };
 const RECHECK_MS = 30_000;
@@ -27,7 +27,7 @@ export function createSessionClient(request: typeof fetch = (...args) => fetch(.
   async function responseData(response: Response) {
     const data = await response.json().catch(() => null);
     if (!response.ok || typeof data?.authenticated !== 'boolean') throw new Error(data?.error || 'تعذر التحقق من الدخول. حاول مجددًا.');
-    if (data.authenticated && (!data.user || !['admin', 'volunteer'].includes(data.user.accessRole))) throw new Error('تعذر التحقق من بيانات الحساب.');
+    if (data.authenticated && (!data.user || !['admin', 'volunteer', 'student'].includes(data.user.accessRole))) throw new Error('تعذر التحقق من بيانات الحساب.');
     return data as { authenticated: boolean; user: SessionUser | null };
   }
   function anonymous() {
