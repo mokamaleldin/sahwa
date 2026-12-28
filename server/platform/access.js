@@ -89,6 +89,7 @@ const relationsLead = (target) => [
 
 const reviewScope = scope(CENTRAL, null, "review");
 const reviewRights = ["review.complaints", "review.warnings"];
+const SUPER_ADMIN_ONLY_DEFAULTS = new Set(["permissions.manage", "permissions.delegate", "settings.manage"]);
 const ROLE_DEFAULTS = {
   "review-member": rights(reviewRights, reviewScope),
   "review-lead": rights([...reviewRights, ...managedTeam], reviewScope),
@@ -96,7 +97,7 @@ const ROLE_DEFAULTS = {
   "programs-member": rights(["committee.view"], scope(CENTRAL, null, "programs")),
   "expansion-lead": rights([...managedTeam, "committee.view", "committee.manage"], scope(CENTRAL, null, "expansion")),
   "expansion-member": rights(["committee.view"], scope(CENTRAL, null, "expansion")),
-  "sahwa-lead": PERMISSIONS.filter((p) => !p.base && p.key !== "forms.review" && p.key !== "finance.operate").map((p) => [p.key, scope()]).concat([["forms.review", scope(CENTRAL, null, "leadership")]]),
+  "sahwa-lead": PERMISSIONS.filter((p) => !p.base && p.key !== "forms.review" && p.key !== "finance.operate" && !SUPER_ADMIN_ONLY_DEFAULTS.has(p.key)).map((p) => [p.key, scope()]).concat([["forms.review", scope(CENTRAL, null, "leadership")]]),
   "women-sector-lead": [
     ...rights([...managedTeam, ...activities, "events.manage", "events.delete", "forms.review", "accounts.reset", "accounts.suspend"], women),
     studio,
@@ -153,12 +154,13 @@ function fill(template, assignment) {
   };
 }
 
-// actor: { kind, isTest, volunteerId, assignments: [{roleId, university, sector}], grants: [...] }
+// actor: { kind, isSuperAdmin, isTest, volunteerId, assignments: [{roleId, university, sector}], grants: [...] }
 export function buildPermissions(actor) {
   const allow = [];
   const deny = [];
-  if (actor.kind === "owner") {
-    for (const p of PERMISSIONS) allow.push({ permission: p.key, ...(p.key === "forms.review" ? scope(CENTRAL, null, "leadership") : scope()), source: "owner" });
+  if (actor.kind === "owner" || actor.isSuperAdmin === true) {
+    const src = actor.kind === "owner" ? "owner" : "super_admin";
+    for (const p of PERMISSIONS) allow.push({ permission: p.key, ...(p.key === "forms.review" ? scope(CENTRAL, null, "leadership") : scope()), source: src });
     return { allow, deny };
   }
   for (const key of BASE) allow.push({ permission: key, ...scope(), source: "base" });
@@ -235,8 +237,16 @@ export function denied(actor, permission, target) {
   return actor.permissions.deny.some((d) => d.permission === permission && scopeMatches(d, target));
 }
 
+export function isSuperAdmin(actor) {
+  return actor.kind === "owner" || actor.isSuperAdmin === true;
+}
+
+export function isAdministrativeHead(actor) {
+  return isSuperAdmin(actor) || (actor.status === "نشط" && actor.assignments?.some((a) => a.roleId === "sahwa-lead"));
+}
+
 export function isGlobalAdmin(actor) {
-  return actor.kind === "owner" || (actor.assignments.some((a) => a.roleId === "sahwa-lead") && can(actor, "permissions.manage"));
+  return isSuperAdmin(actor);
 }
 
 export function assignmentTarget(a) {
@@ -259,7 +269,7 @@ export function assignmentManageTargets(assignment, person = null) {
 }
 
 export function mayAssignRole(actor, roleId, target) {
-  if (isGlobalAdmin(actor)) return !target || can(actor, "roles.assign", target);
+  if (isAdministrativeHead(actor)) return !target || can(actor, "roles.assign", target);
   return actor.assignments.some((a) => {
     if (!ASSIGNABLE_BY[a.roleId]?.includes(roleId)) return false;
     if (!target) return canAny(actor, "roles.assign");
@@ -275,8 +285,8 @@ export function isProtectedLead(assignments) {
 }
 
 export function mayManagePerson(actor, assignments, permission, person = null) {
-  if (isProtectedLead(assignments)) return false;
-  if (isGlobalAdmin(actor)) return true;
+  if (isProtectedLead(assignments) && !isSuperAdmin(actor)) return false;
+  if (isAdministrativeHead(actor)) return true;
   const personSector = person ? (person.sector ?? null) : null;
   const coversAll = assignments.every((a) =>
     assignmentManageTargets(a, person).some(
@@ -314,7 +324,7 @@ export function mayArchiveVolunteer(actor, person, assignments) {
   if (person.id === actor.volunteerId || isProtectedLead(assignments)) return false;
   const targets = volunteerTargets(person, assignments);
   if (!can(actor, "volunteers.archive", targets)) return false;
-  if (isGlobalAdmin(actor)) return true;
+  if (isAdministrativeHead(actor)) return true;
   const base = targets[0];
   if (!can(actor, "volunteers.archive", base)) {
     // Retain explicit team-scoped archival grants; campus defaults alone
@@ -341,10 +351,127 @@ export function eventTarget(event) {
 
 export const ADMIN_PERMISSIONS = ["accounts.view", "permissions.manage", "permissions.delegate", "audit.view", "settings.manage", "forms.manage"];
 
+export const PERMISSION_SECTIONS = [
+  {
+    id: "general",
+    title: "الصفحات العامة ومساحة التعارف",
+    permissions: [
+      { key: "community.view", kind: "view" },
+      { key: "directory.view", kind: "view" },
+      { key: "guide.view", kind: "view" },
+      { key: "profile.edit", kind: "edit" },
+    ],
+  },
+  {
+    id: "volunteers",
+    title: "إدارة المتطوعين والأعضاء والحسابات",
+    permissions: [
+      { key: "volunteers.open", kind: "access" },
+      { key: "volunteers.view", kind: "view" },
+      { key: "volunteers.create", kind: "create" },
+      { key: "volunteers.edit", kind: "edit" },
+      { key: "volunteers.archive", kind: "delete" },
+      { key: "roles.assign", kind: "manage" },
+      { key: "accounts.view", kind: "view" },
+      { key: "accounts.create", kind: "create" },
+      { key: "accounts.reset", kind: "edit" },
+      { key: "accounts.suspend", kind: "manage" },
+    ],
+  },
+  {
+    id: "events",
+    title: "إدارة الأنشطة والفعاليات",
+    permissions: [
+      { key: "events.open", kind: "access" },
+      { key: "events.view", kind: "view" },
+      { key: "events.create", kind: "create" },
+      { key: "events.edit", kind: "edit" },
+      { key: "events.manage", kind: "manage" },
+      { key: "events.delete", kind: "delete" },
+      { key: "events.publish", kind: "manage" },
+    ],
+  },
+  {
+    id: "relations",
+    title: "إدارة العلاقات العامة",
+    permissions: [
+      { key: "relations.open", kind: "access" },
+      { key: "relations.view", kind: "view" },
+      { key: "relations.create", kind: "create" },
+      { key: "relations.edit", kind: "edit" },
+      { key: "relations.manage", kind: "manage" },
+      { key: "relations.delete", kind: "delete" },
+    ],
+  },
+  {
+    id: "committees",
+    title: "البرامج والبحوث والتوسع والتدريب",
+    permissions: [
+      { key: "committee.view", kind: "view" },
+      { key: "committee.manage", kind: "manage" },
+    ],
+  },
+  {
+    id: "media",
+    title: "الإعلام والنشر والاستوديو",
+    permissions: [
+      { key: "media.issues.view", kind: "view" },
+      { key: "media.issues.participate", kind: "create" },
+      { key: "media.issues.manage", kind: "manage" },
+      { key: "posts.publish", kind: "create" },
+      { key: "studio.use", kind: "access" },
+    ],
+  },
+  {
+    id: "forms",
+    title: "إدارة النماذج والطلبات",
+    permissions: [
+      { key: "forms.submit", kind: "create" },
+      { key: "inbox.open", kind: "access" },
+      { key: "forms.review", kind: "view" },
+      { key: "forms.manage", kind: "manage" },
+    ],
+  },
+  {
+    id: "achievements",
+    title: "إدارة الإنجازات والتقدير",
+    permissions: [
+      { key: "achievements.manage", kind: "manage" },
+    ],
+  },
+  {
+    id: "finance",
+    title: "الإدارة المالية",
+    permissions: [
+      { key: "finance.view", kind: "view" },
+      { key: "finance.operate", kind: "manage" },
+      { key: "finance.authorize", kind: "manage" },
+    ],
+  },
+  {
+    id: "review",
+    title: "المتابعة والمراجعة والتظلمات",
+    permissions: [
+      { key: "review.complaints", kind: "view" },
+      { key: "review.warnings", kind: "manage" },
+    ],
+  },
+  {
+    id: "platform",
+    title: "إعدادات المنصة والصلاحيات",
+    permissions: [
+      { key: "permissions.manage", kind: "manage" },
+      { key: "permissions.delegate", kind: "manage" },
+      { key: "audit.view", kind: "view" },
+      { key: "settings.manage", kind: "manage" },
+    ],
+  },
+];
+
 // The internal media bank is not a general delegated workspace. Actual appointments are required.
 export function mediaIssueAccess(actor){
  const none={view:false,participate:false,manage:false};
- const general=isGlobalAdmin(actor);
+ const general=isAdministrativeHead(actor);
  if(!general&&(actor.kind!=="account"||actor.status!=="نشط"||!actor.assignments.some(a=>["media-lead","media-member"].includes(a.roleId))))return none;
  const target={university:CENTRAL,sector:null,team:"media"};
  const view=can(actor,"media.issues.view",target);
@@ -354,12 +481,13 @@ export function mediaIssueAccess(actor){
 export const COMMITTEES = ["programs", "expansion"];
 
 export function committeeAccess(actor, team) {
-  const admin = isGlobalAdmin(actor);
+  const admin = isAdministrativeHead(actor);
   const appointed = level => actor.assignments.some(a => a.roleId === team + "-" + level);
   const target = scope(CENTRAL, null, team);
+  const hasExplicitGrant = scopesFor(actor, "committee.view").some(a => a.source.startsWith("grant:") && scopeMatches(a, target));
   const view = COMMITTEES.includes(team) && can(actor, "committee.view", target)
-    && (admin || (actor.status === "نشط" && (appointed("lead") || appointed("member"))));
-  return { view, manage: view && !actor.preview && (admin || appointed("lead")) && can(actor, "committee.manage", target) };
+    && (admin || (actor.status === "نشط" && (appointed("lead") || appointed("member") || hasExplicitGrant)));
+  return { view, manage: view && !actor.preview && (admin || appointed("lead") || scopesFor(actor, "committee.manage").some(a => a.source.startsWith("grant:") && scopeMatches(a, target))) && can(actor, "committee.manage", target) };
 }
 
 // A preview or permission grant never substitutes for a council appointment.

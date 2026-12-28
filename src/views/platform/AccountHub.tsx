@@ -17,6 +17,8 @@ import {
 } from "../../../shared/team-options.js";
 import ProfileEditor from "./ProfileEditor";
 import AchievementJourney from "./AchievementJourney";
+import OrganizationalTimeline, { type HistoryItem } from "../../components/Team/OrganizationalTimeline";
+import { displayDate } from "../../lib/team";
 
 interface Profile {
   handle: string | null;
@@ -37,8 +39,10 @@ export interface AccountPerson {
   major: string;
   studyYear?: string;
   birthDate?: string;
+  joinedOn?: string;
   phone?: string;
   gender?: string;
+  status?: string;
 }
 
 export interface AccountHubProps {
@@ -51,6 +55,7 @@ export interface AccountHubProps {
   profile?: Profile | null;
   person?: AccountPerson | null;
   roles?: string[];
+  roleHistory?: HistoryItem[];
 }
 
 const MAJOR_OPTIONS: ComboOption[] = MAJORS.map((title, index) => ({
@@ -135,7 +140,11 @@ function PersonalInfoSection({
       <div className="platform-chips mb-4">
         {person.university && <span className="platform-chip">الجامعة: {person.university}</span>}
         {person.gender && <span className="platform-chip platform-chip-muted">{person.gender}</span>}
+        {person.status && <span className="platform-chip">{person.status}</span>}
         {age !== null && <span className="platform-chip platform-chip-gold">العمر: {age.toLocaleString("ar-EG")} سنة</span>}
+        <span className="platform-chip platform-chip-muted">
+          تاريخ الانضمام: {person.joinedOn ? displayDate(person.joinedOn) : "غير مسجل"}
+        </span>
       </div>
       <form className="platform-form" onSubmit={save} aria-busy={busy}>
         <div className="team-form-grid">
@@ -375,12 +384,14 @@ export default function AccountHub({
   profile = null,
   person: initialPerson = null,
   roles = [],
+  roleHistory = [],
 }: AccountHubProps) {
   const [person, setPerson] = useState<AccountPerson | null>(initialPerson);
   const isAccount = kind === "account" && Boolean(person);
   const tabs = isAccount
     ? ([
         { id: "personal", label: "بياناتي الشخصية" },
+        { id: "role", label: "دوري في صحوة" },
         { id: "profile", label: "صفحتي العامة" },
         { id: "security", label: "كلمة المرور والأمان" },
         { id: "achievements", label: "إنجازاتي" },
@@ -411,7 +422,7 @@ export default function AccountHub({
     <>
       <PageHeading
         title="حسابي"
-        description="بياناتك الشخصية، وصفحتك العامة، وكلمة المرور في مكان واحد."
+        description="بياناتك الشخصية، دورك ومسيرتك التنظيمية، وصفحتك العامة، وكلمة المرور في مكان واحد."
       />
       <div className="platform-tabs" role="tablist" aria-label="أقسام الحساب">
         {tabs.map((t) => (
@@ -431,6 +442,25 @@ export default function AccountHub({
       {tab === "personal" && isAccount && person && (
         <div role="tabpanel" aria-labelledby="account-tab-personal">
           <PersonalInfoSection person={person} onUpdated={setPerson} />
+        </div>
+      )}
+
+      {tab === "role" && isAccount && person && (
+        <div role="tabpanel" aria-labelledby="account-tab-role">
+          <section className="platform-card" style={{ maxWidth: 720 }}>
+            <h2 className="font-heading mb-3">دوري في صحوة</h2>
+            <div className="platform-chips mb-5">
+              {person.university && <span className="platform-chip">الجامعة: {person.university}</span>}
+              {roles.length ? (
+                roles.map((r, i) => (
+                  <span key={i} className="platform-chip platform-chip-gold">{r}</span>
+                ))
+              ) : (
+                <span className="platform-chip platform-chip-muted">دون دور تنظيمي حاليًا</span>
+              )}
+            </div>
+            <OrganizationalTimeline joinedOn={person.joinedOn} items={roleHistory} editable={false} />
+          </section>
         </div>
       )}
 

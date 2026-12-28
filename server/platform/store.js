@@ -2,12 +2,12 @@ import { randomUUID } from "node:crypto";
 import { getSql } from "../db.js";
 import { TeamError } from "../team-data.js";
 
-const PERSON = `v.id, v.full_name AS "fullName", v.university, v.major, v.study_year AS "studyYear", COALESCE(v.birth_date::text,'') AS "birthDate", v.gender, v.team, v.responsibility, v.role_id AS "roleId", v.phone, v.status, v.revision, v.membership_level AS "membershipLevel", v.is_test AS "isTest", v.archived_at AS "archivedAt"`;
-const ASSIGNMENT = `a.id, a.volunteer_id AS "volunteerId", a.role_id AS "roleId", a.university, a.sector, COALESCE(a.starts_on::text,'') AS "startsOn", COALESCE(a.ends_on::text,'') AS "endsOn", a.status, a.source, a.assigned_by AS "assignedBy", a.created_at AS "createdAt"`;
-const ACCOUNT = `c.id AS "accountId", c.username, c.email AS "accountEmail", c.status AS "accountStatus", c.must_change_password AS "mustChangePassword", c.temporary_expires_at AS "temporaryExpiresAt", c.last_login_at AS "lastLoginAt", c.last_reset_at AS "lastResetAt", c.created_at AS "accountCreatedAt"`;
+const PERSON = `v.id, v.full_name AS "fullName", v.university, v.major, v.study_year AS "studyYear", COALESCE(v.birth_date::text,'') AS "birthDate", COALESCE(v.joined_on::text,'') AS "joinedOn", v.gender, v.team, v.responsibility, v.role_id AS "roleId", v.phone, v.status, v.revision, v.membership_level AS "membershipLevel", v.is_test AS "isTest", v.archived_at AS "archivedAt"`;
+const ASSIGNMENT = `a.id, a.volunteer_id AS "volunteerId", a.role_id AS "roleId", a.university, a.sector, COALESCE(a.starts_on::text,'') AS "startsOn", COALESCE(a.ends_on::text,'') AS "endsOn", a.status, a.source, a.assigned_by AS "assignedBy", a.ended_by AS "endedBy", a.notes, a.end_reason AS "endReason", a.created_at AS "createdAt"`;
+const ACCOUNT = `c.id AS "accountId", c.username, c.email AS "accountEmail", c.status AS "accountStatus", c.must_change_password AS "mustChangePassword", c.temporary_expires_at AS "temporaryExpiresAt", c.last_login_at AS "lastLoginAt", c.last_reset_at AS "lastResetAt", c.created_at AS "accountCreatedAt", c.is_super_admin AS "isSuperAdmin"`;
 const POST = `p.id, p.kind, p.title, p.body, p.skills, p.link, COALESCE(p.happens_on::text,'') AS "happensOn", p.audience_university AS "audienceUniversity", p.audience_sector AS "audienceSector", p.audience_team AS "audienceTeam", p.author_label AS "authorLabel", p.author_volunteer AS "authorVolunteer", p.revision, p.created_at AS "createdAt"`;
-const FORM = `f.id, f.slug, f.title, f.description, f.fields, f.routing, f.audience, f.active, f.confidential, f.sort_order AS "sortOrder", f.revision`;
-const SUBMISSION = `s.id, s.form_id AS "formId", s.form_snapshot AS "form", s.answers, s.route_targets AS "routeTargets", s.route_role AS "routeRole", s.route_university AS "routeUniversity", s.route_sector AS "routeSector", s.status, s.response, s.responded_by AS "respondedBy", s.revision, s.created_at AS "createdAt", s.submitter_volunteer AS "submitterId"`;
+const FORM = `f.id, f.slug, f.title, f.description, f.fields, f.routing, f.audience, f.active, f.confidential, f.sort_order AS "sortOrder", f.revision, f.form_type AS "formType", f.status, f.logo_url AS "logoUrl", f.success_message AS "successMessage", f.opens_at AS "opensAt", f.closes_at AS "closesAt", f.is_template AS "isTemplate", f.template_category AS "templateCategory", f.response_viewers AS "responseViewers", f.privacy_notice AS "privacyNotice", f.created_at AS "createdAt"`;
+const SUBMISSION = `s.id, s.form_id AS "formId", s.form_snapshot AS "form", s.answers, s.route_targets AS "routeTargets", s.route_role AS "routeRole", s.route_university AS "routeUniversity", s.route_sector AS "routeSector", s.status, s.application_status AS "applicationStatus", s.is_public AS "isPublic", s.response, s.responded_by AS "respondedBy", s.revision, s.created_at AS "createdAt", s.submitter_volunteer AS "submitterId"`;
 const PROFILE = `pr.volunteer_id AS "volunteerId", pr.handle, pr.display_name AS "displayName", pr.bio, pr.work, pr.skills, pr.participation, pr.links, pr.directory_fields AS "directoryFields", pr.public_fields AS "publicFields", pr.is_public AS "isPublic"`;
 
 const conflict = () => new TeamError("تم تعديل السجل من جهاز آخر، أو لم يعد موجودًا. حدّث الصفحة وحاول مجددًا.", 409, "CONFLICT");
@@ -20,7 +20,7 @@ export function createPlatformStore(getClient = getSql) {
     // Sessions and accounts
     async sessionAccount(hash) {
       return one(
-        `SELECT c.id AS "accountId", c.username, c.email, c.is_owner AS "isOwner", c.display_name AS "displayName", c.status AS "accountStatus", c.must_change_password AS "mustChangePassword", s.preview_volunteer_id AS "previewVolunteerId", s.preview_expires_at AS "previewExpiresAt", (s.preview_expires_at > now()) AS "previewValid", ${PERSON}
+        `SELECT c.id AS "accountId", c.username, c.email, c.is_owner AS "isOwner", c.is_super_admin AS "isSuperAdmin", c.display_name AS "displayName", c.status AS "accountStatus", c.must_change_password AS "mustChangePassword", s.preview_volunteer_id AS "previewVolunteerId", s.preview_expires_at AS "previewExpiresAt", (s.preview_expires_at > now()) AS "previewValid", ${PERSON}
          FROM sahwa_account_sessions s JOIN sahwa_accounts c ON c.id=s.account_id LEFT JOIN sahwa_volunteers v ON v.id=c.volunteer_id
          WHERE s.token_hash=$1 AND s.expires_at>now() AND s.session_version=c.session_version`,
         [hash],
@@ -173,12 +173,30 @@ export function createPlatformStore(getClient = getSql) {
       if (!rows.length) throw conflict();
       return id;
     },
-    async endAssignment(id, endedBy) {
+    async endAssignment(id, endedBy, endReason = "") {
       const rows = await query(
-        `UPDATE sahwa_role_assignments SET status='ended', ended_at=now(), ends_on=COALESCE(ends_on, CURRENT_DATE), ended_by=$2 WHERE id=$1 AND status='active' RETURNING id`,
-        [id, endedBy],
+        `UPDATE sahwa_role_assignments SET status='ended', ended_at=now(), ends_on=COALESCE(ends_on, CURRENT_DATE), ended_by=$2, end_reason=CASE WHEN $3<>'' THEN $3 ELSE end_reason END WHERE id=$1 AND status='active' RETURNING id`,
+        [id, endedBy, endReason],
       );
       if (!rows.length) throw conflict();
+    },
+    async updateAssignmentHistory(id, { startsOn, endsOn, notes, endReason }) {
+      const rows = await query(
+        `UPDATE sahwa_role_assignments SET starts_on=$2, ends_on=$3, notes=$4, end_reason=$5 WHERE id=$1 RETURNING id`,
+        [id, startsOn || null, endsOn || null, notes || "", endReason || ""],
+      );
+      if (!rows.length) throw conflict();
+    },
+    async addHistoricalAssignment({ volunteerId, roleId, university, sector, startsOn, endsOn, notes, assignedBy, source = "manual" }) {
+      const rows = await query(
+        `INSERT INTO sahwa_role_assignments(id,volunteer_id,role_id,university,sector,starts_on,ends_on,status,notes,assigned_by,ended_by,ended_at,source)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,'ended',$8,$9,$9,now(),$10) RETURNING id`,
+        [randomUUID(), volunteerId, roleId, university || null, sector || null, startsOn || null, endsOn || null, notes || "", assignedBy, source],
+      );
+      return rows[0].id;
+    },
+    async setJoinedOn(volunteerId, joinedOn) {
+      await query("UPDATE sahwa_volunteers SET joined_on=$2, revision=revision+1, updated_at=now() WHERE id=$1", [volunteerId, joinedOn || null]);
     },
     async setMembershipLevel(volunteerId, level) {
       await query("UPDATE sahwa_volunteers SET membership_level=$2, revision=revision+1, updated_at=now() WHERE id=$1", [volunteerId, level]);
@@ -232,6 +250,14 @@ export function createPlatformStore(getClient = getSql) {
     },
     async revokeGrant(id, revokedBy) {
       const rows = await query("UPDATE sahwa_permission_grants SET revoked_at=now(), revoked_by=$2 WHERE id=$1 AND revoked_at IS NULL RETURNING id", [id, revokedBy]);
+      if (!rows.length) throw conflict();
+    },
+    async revokeAllGrantsForVolunteer(volunteerId, revokedBy) {
+      const rows = await query("UPDATE sahwa_permission_grants SET revoked_at=now(), revoked_by=$2 WHERE volunteer_id=$1 AND revoked_at IS NULL RETURNING id", [volunteerId, revokedBy]);
+      return rows.length;
+    },
+    async setSuperAdmin(accountId, isSuperAdmin) {
+      const rows = await query("UPDATE sahwa_accounts SET is_super_admin=$2, session_version=session_version+1, updated_at=now() WHERE id=$1 AND NOT is_owner RETURNING id", [accountId, Boolean(isSuperAdmin)]);
       if (!rows.length) throw conflict();
     },
 
@@ -307,24 +333,102 @@ export function createPlatformStore(getClient = getSql) {
     async form(id) {
       return one(`SELECT ${FORM} FROM sahwa_form_definitions f WHERE f.id=$1 AND f.archived_at IS NULL`, [id]);
     },
-    async updateForm(id, revision, f, updatedBy) {
+    async formBySlug(slug) {
+      return one(`SELECT ${FORM} FROM sahwa_form_definitions f WHERE f.slug=$1 AND f.archived_at IS NULL`, [slug]);
+    },
+    async formResponseCounts(isTest = false) {
       const rows = await query(
-        `UPDATE sahwa_form_definitions SET title=$3, description=$4, fields=$5, audience=$6, active=$7, sort_order=$8, routing=COALESCE($10::jsonb,routing), revision=revision+1, updated_by=$9, updated_at=now() WHERE id=$1 AND revision=$2 AND archived_at IS NULL RETURNING id`,
-        [id, revision, f.title, f.description, JSON.stringify(f.fields), JSON.stringify(f.audience), f.active, f.sortOrder, updatedBy, f.routing ? JSON.stringify(f.routing) : null],
+        `SELECT form_id AS "formId", count(*)::int AS count FROM sahwa_form_submissions WHERE is_test=$1 AND NOT direct_relation AND archived_from_inbox_at IS NULL GROUP BY form_id`,
+        [isTest],
+      );
+      return Object.fromEntries(rows.map((r) => [r.formId, r.count]));
+    },
+    async updateForm(id, revision, f, updatedBy) {
+      const status = f.status || (f.active ? "published" : "draft");
+      const active = status === "published";
+      const rows = await query(
+        `UPDATE sahwa_form_definitions SET
+          title=$3, description=$4, fields=$5, audience=$6, active=$7, status=$11,
+          sort_order=$8, routing=COALESCE($10::jsonb,routing),
+          form_type=COALESCE($12, form_type), logo_url=$13, success_message=$14,
+          opens_at=$15, closes_at=$16, is_template=$17, template_category=$18,
+          response_viewers=$19::jsonb, privacy_notice=$20,
+          revision=revision+1, updated_by=$9, updated_at=now()
+         WHERE id=$1 AND revision=$2 AND archived_at IS NULL RETURNING id`,
+        [
+          id, revision, f.title, f.description, JSON.stringify(f.fields), JSON.stringify(f.audience), active,
+          f.sortOrder, updatedBy, f.routing ? JSON.stringify(f.routing) : null,
+          status, f.formType || null, f.logoUrl || "", f.successMessage || "تم استلام ردك بنجاح، شكرًا لمشاركتك.",
+          f.opensAt || null, f.closesAt || null, Boolean(f.isTemplate), f.templateCategory || "",
+          JSON.stringify(f.responseViewers || []), f.privacyNotice || "",
+        ],
       );
       if (!rows.length) throw conflict();
     },
     async createForm(f, updatedBy) {
+      const status = f.status || (f.active ? "published" : "draft");
+      const active = status === "published";
       return (await one(
-        `INSERT INTO sahwa_form_definitions(id,slug,title,description,fields,routing,audience,active,confidential,sort_order,updated_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,false,$9,$10) RETURNING id`,
-        [randomUUID(), f.slug, f.title, f.description, JSON.stringify(f.fields), JSON.stringify(f.routing), JSON.stringify(f.audience), f.active, f.sortOrder, updatedBy],
+        `INSERT INTO sahwa_form_definitions(
+          id,slug,title,description,fields,routing,audience,active,status,confidential,sort_order,updated_by,
+          form_type,logo_url,success_message,opens_at,closes_at,is_template,template_category,response_viewers,privacy_notice
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$11,false,$9,$10,$12,$13,$14,$15,$16,$17,$18,$19::jsonb,$20) RETURNING id`,
+        [
+          randomUUID(), f.slug, f.title, f.description, JSON.stringify(f.fields), JSON.stringify(f.routing),
+          JSON.stringify(f.audience), active, f.sortOrder, updatedBy,
+          status, f.formType || "internal", f.logoUrl || "", f.successMessage || "تم استلام ردك بنجاح، شكرًا لمشاركتك.",
+          f.opensAt || null, f.closesAt || null, Boolean(f.isTemplate), f.templateCategory || "",
+          JSON.stringify(f.responseViewers || []), f.privacyNotice || "",
+        ],
       )).id;
+    },
+    async setFormStatus(id, revision, status, updatedBy) {
+      const active = status === "published";
+      const rows = await query(
+        `UPDATE sahwa_form_definitions SET status=$3, active=$4, revision=revision+1, updated_by=$5, updated_at=now()
+         WHERE id=$1 AND revision=$2 AND archived_at IS NULL AND NOT confidential RETURNING id`,
+        [id, revision, status, active, updatedBy],
+      );
+      if (!rows.length) throw conflict();
     },
     async archiveForm(id, revision, updatedBy) {
       const rows = await query(
-        `UPDATE sahwa_form_definitions SET archived_at=now(), active=false, revision=revision+1, updated_by=$3, updated_at=now()
+        `UPDATE sahwa_form_definitions SET archived_at=now(), active=false, status='archived', revision=revision+1, updated_by=$3, updated_at=now()
          WHERE id=$1 AND revision=$2 AND archived_at IS NULL AND NOT confidential AND slug<>'relations-bank' RETURNING id`,
         [id, revision, updatedBy],
+      );
+      if (!rows.length) throw conflict();
+    },
+    async countRecentPublicSubmissions(formId, ipHash, minutes = 10) {
+      if (!ipHash) return 0;
+      const row = await one(
+        `SELECT count(*)::int AS count FROM sahwa_form_submissions
+         WHERE form_id=$1 AND is_public=true AND submitter_ip_hash=$2 AND created_at > now() - ($3::int * interval '1 minute')`,
+        [formId, ipHash, minutes],
+      );
+      return row?.count || 0;
+    },
+    async createPublicSubmission(s) {
+      return (await one(
+        `INSERT INTO sahwa_form_submissions(id,form_id,form_snapshot,submitter_volunteer,answers,route_role,route_university,route_sector,is_test,route_targets,is_public,application_status,submitter_ip_hash)
+         VALUES ($1,$2,$3,NULL,$4,$5,$6,$7,false,$8::jsonb,true,'new',$9) RETURNING id`,
+        [randomUUID(), s.formId, JSON.stringify(s.form), JSON.stringify(s.answers), s.routeRole, s.routeUniversity || null, s.routeSector || null, s.routeTargets ? JSON.stringify(s.routeTargets) : null, s.ipHash || null],
+      )).id;
+    },
+    async submissionsForForm(formId, isTest = false) {
+      return query(
+        `SELECT ${SUBMISSION}, v.full_name AS "submitterName", v.university AS "submitterUniversity"
+         FROM sahwa_form_submissions s LEFT JOIN sahwa_volunteers v ON v.id=s.submitter_volunteer
+         WHERE s.form_id=$1 AND s.is_test=$2 AND NOT s.direct_relation AND s.archived_from_inbox_at IS NULL
+         ORDER BY s.created_at DESC`,
+        [formId, isTest],
+      );
+    },
+    async updateSubmissionApplicationStatus(id, revision, applicationStatus, status, response, by) {
+      const rows = await query(
+        `UPDATE sahwa_form_submissions SET application_status=$3, status=COALESCE($4,status), response=$5, responded_by=$6, revision=revision+1, updated_at=now()
+         WHERE id=$1 AND revision=$2 RETURNING id`,
+        [id, revision, applicationStatus, status || null, response, by],
       );
       if (!rows.length) throw conflict();
     },

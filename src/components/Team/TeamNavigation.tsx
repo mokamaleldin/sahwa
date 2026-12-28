@@ -114,6 +114,7 @@ export default function TeamNavigation() {
               {nav?.profile && !user?.mustChangePassword && (
                 <>
                   <Link to="/team/account?tab=personal">بياناتي الشخصية</Link>
+                  <Link to="/team/account?tab=role">دوري في صحوة</Link>
                   <Link to="/team/account?tab=profile">صفحتي العامة</Link>
                 </>
               )}

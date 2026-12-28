@@ -1,12 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pencil, UserRound, Phone, Trash2, Loader2 } from "lucide-react";
 import TeamDialog from "./TeamDialog";
 import { ageFromBirthDate } from "../../../shared/team-options.js";
 import { roleForVolunteer, volunteerRoleLabel } from "../../../shared/volunteer-roles.js";
-import { displayDate, type Volunteer, type VolunteerMeta } from "../../lib/team";
+import { displayDate, teamRequest, type Volunteer, type VolunteerMeta } from "../../lib/team";
 import PersonAccess from "./PersonAccess";
+import OrganizationalTimeline, { type HistoryItem } from "./OrganizationalTimeline";
 
-type TabId = "info" | "roles" | "account";
+type TabId = "info" | "roles" | "history" | "account";
 
 export default function PersonDetails({
   person,
@@ -27,6 +28,20 @@ export default function PersonDetails({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
+  const [historyData, setHistoryData] = useState<{ joinedOn: string; assignments: HistoryItem[] } | null>(null);
+
+  useEffect(() => {
+    if (!meta) return;
+    teamRequest<{ joinedOn: string; assignments: HistoryItem[] }>({}, `/api/admin?view=person&id=${encodeURIComponent(person.id)}`)
+      .then((d) => setHistoryData({ joinedOn: d.joinedOn || "", assignments: d.assignments || [] }))
+      .catch(() => {});
+  }, [person.id, person.revision, meta]);
+
+  async function refreshHistory() {
+    const d = await teamRequest<{ joinedOn: string; assignments: HistoryItem[] }>({}, `/api/admin?view=person&id=${encodeURIComponent(person.id)}`);
+    setHistoryData({ joinedOn: d.joinedOn || "", assignments: d.assignments || [] });
+    await onChanged?.();
+  }
 
   async function remove() {
     if (deleting || !confirmDelete) return;
@@ -47,10 +62,12 @@ export default function PersonDetails({
       person.allowed &&
       (person.assignments.length > 0 || person.allowed.assign),
   );
+  const hasHistoryTab = Boolean(meta);
   const hasAccountTab = Boolean(meta && onChanged && person.account);
   const tabs: { id: TabId; label: string }[] = [
     { id: "info", label: "ملف المتطوع" },
     ...(hasRolesTab ? [{ id: "roles" as const, label: `الأدوار (${person.assignments.length.toLocaleString("ar-EG")})` }] : []),
+    ...(hasHistoryTab ? [{ id: "history" as const, label: "المسيرة التنظيمية" }] : []),
     ...(hasAccountTab
       ? [
           {
@@ -200,6 +217,20 @@ export default function PersonDetails({
 
         {activeTab === "roles" && meta && onChanged && (
           <PersonAccess person={person} meta={meta} onChanged={onChanged} mode="roles" />
+        )}
+
+        {activeTab === "history" && (
+          historyData ? (
+            <OrganizationalTimeline
+              volunteerId={person.id}
+              joinedOn={historyData.joinedOn}
+              items={historyData.assignments}
+              editable={Boolean(person.allowed?.edit || person.allowed?.assign)}
+              onChanged={refreshHistory}
+            />
+          ) : (
+            <p className="team-loading"><Loader2 className="animate-spin" aria-hidden="true" /> جارٍ تحميل المسيرة التنظيمية…</p>
+          )
         )}
 
         {activeTab === "account" && meta && onChanged && (

@@ -47,7 +47,7 @@ export function createTeamHandler(store, platformStore) {
           }
           if (!can(actor, "volunteers.view", targets)) continue;
           const manageEdit = p.id !== actor.volunteerId && mayManagePerson(actor, own, "volunteers.edit", personWithSector);
-          const { accountId, username, accountEmail, accountStatus, mustChangePassword, lastLoginAt, lastResetAt, temporaryExpiresAt, accountCreatedAt, isTest, archivedAt, ...person } = p;
+          const { accountId, username, accountEmail, accountStatus, mustChangePassword, lastLoginAt, lastResetAt, temporaryExpiresAt, accountCreatedAt, isSuperAdmin: _sa, joinedOn: _jo, isTest, archivedAt, ...person } = p;
           const assignTargetCheck = (a) =>
             assignmentManageTargets(a, personWithSector).some((t) => mayAssignRole(actor, a.roleId, t));
           const canEditPerson = manageEdit && can(actor, "volunteers.edit", targets);
