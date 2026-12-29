@@ -298,8 +298,8 @@ export function workspaceData(actor) {
     add("studio.use", "studio", "استوديو صحوة", "/team/workspace/studio");
   }
   add("achievements.manage","achievements","التقدير والإنجازات","/team/workspace/achievements");
-  if (canAny(actor, "audit.view") || canAny(actor, "settings.manage") || canAny(actor, "permissions.manage") || canAny(actor, "permissions.delegate")) {
-    const adminTitle = canAny(actor, "permissions.manage") || canAny(actor, "settings.manage") ? "إدارة المنصة والصلاحيات" : "سجل التغييرات";
+  if (canAny(actor, "audit.view") || canAny(actor, "settings.manage")) {
+    const adminTitle = canAny(actor, "settings.manage") ? "إدارة المنصة" : "سجل التغييرات";
     tools.push({ id: "audit", title: adminTitle, href: "/team/admin" });
   }
   if(!head&&mediaIssueAccess(actor).view){
