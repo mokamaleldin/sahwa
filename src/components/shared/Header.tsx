@@ -7,7 +7,6 @@ import { useSession } from '../../auth/useSession';
 const Header: React.FC = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
-  const [navPrograms, setNavPrograms] = useState<Array<{ slug: string; name: string }>>([]);
   const { status, user } = useSession();
   const accountHref = status === 'authenticated' && user?.accessRole !== 'student' && user?.accountType !== 'student' ? '/team' : '/account';
   const location = useLocation();
@@ -22,33 +21,13 @@ const Header: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    let active = true;
-    if (typeof fetch !== 'function') return;
-    fetch('/api/programs?nav=1', { cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (active && Array.isArray(data?.programs)) {
-          setNavPrograms(data.programs.map((p: { slug: string; name: string }) => ({ slug: p.slug, name: p.name })));
-        }
-      })
-      .catch(() => { /* fallback silently if offline or in unit tests */ });
-    return () => { active = false; };
-  }, []);
-
-  useEffect(() => {
     setIsMenuOpen(false);
   }, [location.pathname]);
 
 
-  const programLinks = navPrograms.map((p) => ({
-    to: p.slug === 'ramadan' ? '/ramadan' : `/programs/${p.slug}`,
-    label: p.name,
-  }));
-
   const navLinks = [
     { to: '/', label: 'الرئيسية' },
     { to: '/universities', label: 'الجامعات' },
-    ...programLinks,
     ...(SITE_FEATURES.library ? [{ to: '/library', label: 'المكتبة' }] : []),
     { to: '/social', label: 'تابعنا' },
     ...(status === 'authenticated'

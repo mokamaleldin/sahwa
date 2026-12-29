@@ -8,7 +8,7 @@ export default function RequireSession({ children }: { children: ReactNode }) {
   const location = useLocation();
   if (status === 'authenticated') {
     if (user?.accessRole === 'student' && (location.pathname.startsWith('/team') || location.pathname === '/studio')) {
-      return <Navigate to="/ramadan" replace />;
+      return <Navigate to="/" replace />;
     }
     return children;
   }
