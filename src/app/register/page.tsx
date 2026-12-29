@@ -4,7 +4,7 @@ import { pageMetadata } from "../../lib/seo";
 
 export const metadata: Metadata = pageMetadata({
   title: "إنشاء حساب طلابي",
-  description: "أنشئ حسابك الطلابي في منصة صحوة للمشاركة في برنامج رمضان والبرامج الطلابية.",
+  description: "أنشئ حسابك الطلابي في منصة صحوة.",
   path: "/register",
 });
 
