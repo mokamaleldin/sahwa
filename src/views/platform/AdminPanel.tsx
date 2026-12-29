@@ -1,22 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import {
-  ArrowDown,
-  ArrowUp,
-  Check,
   KeyRound,
-  LayoutGrid,
   Loader2,
-  RotateCcw,
   Save,
   Search,
   Shield,
-  ShieldAlert,
-  ShieldCheck,
-  SlidersHorizontal,
-  Users,
 } from "lucide-react";
 import PageHeading from "../../components/shared/PageIdentity";
 import { teamRequest } from "../../lib/team";
@@ -109,14 +99,6 @@ const DETAIL_LABELS: Record<string, string> = {
 };
 
 const SECTOR_LABELS: Record<string, string> = { youth: "الشباب", women: "الطالبات" };
-const KIND_BADGES: Record<string, { label: string; cls: string }> = {
-  access: { label: "وصول", cls: "platform-chip-muted" },
-  view: { label: "عرض", cls: "platform-chip-muted" },
-  create: { label: "إضافة", cls: "platform-chip" },
-  edit: { label: "تعديل", cls: "platform-chip" },
-  delete: { label: "حذف", cls: "platform-chip-gold" },
-  manage: { label: "إدارة كاملة", cls: "platform-chip-gold" },
-};
 
 function formatDetails(details: Json) {
   return Object.entries(details || {})
@@ -135,41 +117,6 @@ function formatDetails(details: Json) {
       return `${label}: ${String(v)}`;
     })
     .join(" · ");
-}
-
-const OVERVIEW_SECTIONS = [
-  { title: "البرنامج التفاعلي", desc: "إدارة برنامج رمضان، الحسابات الطلابية، المهام، البازل، المسابقات، وسجل النقاط.", href: "/team/programs" },
-  { title: "إدارة المتطوعين والأعضاء", desc: "سجلات المتطوعين، الأدوار، الحسابات، والمسيرة التنظيمية.", href: "/team/volunteers" },
-  { title: "دليل فريق صحوة والجامعات", desc: "استعراض الأعضاء والجامعات والفروع المسجلة.", href: "/team/people" },
-  { title: "إدارة الأنشطة والفعاليات", desc: "متابعة الفعاليات الجامعية والمركزية ونشرها.", href: "/team/events" },
-  { title: "إدارة العلاقات العامة", desc: "سجل الجهات والشركاء وتوزيع صلاحيات المتابعة.", href: "/team/relations" },
-  { title: "إدارة البرامج والبحوث", desc: "بنك البرامج والأبحاث والمشاريع المركزية.", href: "/team/workspace/programs" },
-  { title: "إدارة التوسع والتدريب", desc: "متابعة الجامعات المستهدفة وخطط التوسع.", href: "/team/workspace/expansion" },
-  { title: "إدارة الإعلام", desc: "بنك القضايا والأفكار الإعلامية والاستوديو.", href: "/team/workspace/media-issues" },
-  { title: "إدارة النماذج", desc: "منشئ النماذج العامة والداخلية، القوالب، والردود.", href: "/team/forms/manage" },
-  { title: "إدارة الإنجازات", desc: "توثيق المساهمات والأوسمة والشهادات.", href: "/team/workspace/achievements" },
-  { title: "الإدارة المالية", desc: "الطلبات المالية، السجل، والتفويضات.", href: "/team/finance" },
-  { title: "المتابعة والمراجعة", desc: "الشكاوى والتظلمات وإنذارات المتطوعين.", href: "/team/workspace/complaints" },
-  { title: "استوديو صحوة", desc: "تصميم البطاقات والملصقات الرسمية.", href: "/studio" },
-];
-
-function OverviewHub({ onNavigateTab }: { onNavigateTab: (tab: string) => void }) {
-  return (
-    <section className="platform-card">
-      <ul className="m-0 p-0 list-none divide-y divide-[#752026]/10">
-        <li>
-          <button type="button" className="w-full text-right py-3 text-sm font-medium text-brand-primary" onClick={() => onNavigateTab("permissions")}>
-            إدارة الصلاحيات
-          </button>
-        </li>
-        {OVERVIEW_SECTIONS.map((s) => (
-          <li key={s.href}>
-            <Link href={s.href} className="block py-3 text-sm text-brand-primary">{s.title}</Link>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
 }
 
 interface PermPerson {
@@ -226,738 +173,140 @@ interface PersonPermDetail {
 }
 
 function PermissionsManager({ isSuperAdmin }: { isSuperAdmin: boolean }) {
-  const [data, setData] = useState<{
-    people: PermPerson[];
-    sections: PermSection[];
-    roles: { id: string; title: string; category: string; team: string }[];
-    teams: { id: string; title: string }[];
-  } | null>(null);
+  const [data, setData] = useState<{ people: PermPerson[]; sections: PermSection[] } | null>(null);
   const [query, setQuery] = useState("");
-  const [university, setUniversity] = useState("");
-  const [roleFilter, setRoleFilter] = useState("");
-  const [teamFilter, setTeamFilter] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
-  const [selectedId, setSelectedId] = useState<string>("");
+  const [selectedId, setSelectedId] = useState("");
   const [detail, setDetail] = useState<PersonPermDetail | null>(null);
-  const [detailLoading, setDetailLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  // Inline grant editor state
-  const [grantTarget, setGrantTarget] = useState<{ key: string; effect: "allow" | "deny" } | null>(null);
-  const [grantReason, setGrantReason] = useState("");
-  const [grantUniversity, setGrantUniversity] = useState("");
-  const [grantSector, setGrantSector] = useState("");
-  const [grantTeam, setGrantTeam] = useState("");
-
   const loadList = useCallback(async () => {
     try {
-      const res = await get<NonNullable<typeof data>>("permissions");
-      setData(res);
-      setError("");
+      setData(await get<NonNullable<typeof data>>("permissions"));
     } catch (r) {
-      setError(r instanceof Error ? r.message : "تعذر تحميل قائمة الصلاحيات.");
+      setError(r instanceof Error ? r.message : "تعذر التحميل.");
     }
   }, []);
 
   const loadPerson = useCallback(async (id: string) => {
-    if (!id) return;
-    setDetailLoading(true);
-    setError("");
     try {
-      const res = await get<PersonPermDetail>(`person-permissions&id=${encodeURIComponent(id)}`);
-      setDetail(res);
+      setDetail(await get<PersonPermDetail>(`person-permissions&id=${encodeURIComponent(id)}`));
     } catch (r) {
-      setError(r instanceof Error ? r.message : "تعذر تحميل صلاحيات الشخص.");
-    } finally {
-      setDetailLoading(false);
+      setError(r instanceof Error ? r.message : "تعذر التحميل.");
     }
   }, []);
 
   useEffect(() => {
     void loadList();
   }, [loadList]);
-
   useEffect(() => {
     if (selectedId) void loadPerson(selectedId);
   }, [selectedId, loadPerson]);
 
-  const universities = useMemo(() => {
-    if (!data) return [];
-    return [...new Set(data.people.map((p) => p.university).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ar"));
-  }, [data]);
-
-  const filteredPeople = useMemo(() => {
-    if (!data) return [];
+  const people = useMemo(() => {
     const q = normalizeSearch(query);
-    return data.people.filter((p) => {
-      if (university && p.university !== university) return false;
-      if (statusFilter && p.status !== statusFilter) return false;
-      if (roleFilter && !p.roles.some((r) => r.roleId === roleFilter)) return false;
-      if (teamFilter && !p.roles.some((r) => r.team === teamFilter)) return false;
-      if (q) {
-        const hay = normalizeSearch([p.fullName, p.university, p.username, ...p.roles.map((r) => r.title)].join(" "));
-        if (!hay.includes(q)) return false;
+    return (data?.people || []).filter((p) => !q || normalizeSearch(`${p.fullName} ${p.university}`).includes(q)).slice(0, 50);
+  }, [data, query]);
+
+  const allowed = new Set((detail?.allow || []).map((a) => a.permission));
+  const denied = new Set((detail?.deny || []).map((a) => a.permission));
+  const has = (key: string) => allowed.has(key) && !denied.has(key);
+
+  async function toggle(section: PermSection, on: boolean) {
+    if (!detail) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    const keys = section.permissions.map((p) => p.key);
+    const base = { volunteerId: detail.person.id, university: null, sector: null, team: null, reason: "من صفحة الصلاحيات" };
+    try {
+      if (on) {
+        for (const g of detail.grants.filter((g) => g.effect === "deny" && keys.includes(g.permission))) {
+          await post({ action: "revoke-grant", grantId: g.id });
+        }
+        for (const k of keys.filter((k) => !allowed.has(k))) await post({ ...base, action: "grant", permission: k, effect: "allow" });
+      } else {
+        for (const g of detail.grants.filter((g) => g.effect === "allow" && keys.includes(g.permission))) {
+          await post({ action: "revoke-grant", grantId: g.id });
+        }
+        const fresh = await get<PersonPermDetail>(`person-permissions&id=${encodeURIComponent(detail.person.id)}`);
+        const still = new Set(fresh.allow.map((a) => a.permission));
+        for (const k of keys.filter((k) => still.has(k))) await post({ ...base, action: "grant", permission: k, effect: "deny" });
       }
-      return true;
-    });
-  }, [data, query, university, statusFilter, roleFilter, teamFilter]);
-
-  async function submitGrant() {
-    if (!detail || !grantTarget) return;
-    if (!grantReason.trim()) {
-      setError("اكتب سبب منح الصلاحية أو منعها.");
-      return;
-    }
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      await post({
-        action: "grant",
-        volunteerId: detail.person.id,
-        permission: grantTarget.key,
-        effect: grantTarget.effect,
-        university: grantUniversity || null,
-        sector: grantSector || null,
-        team: grantTeam || null,
-        reason: grantReason.trim(),
-      });
-      setGrantTarget(null);
-      setGrantReason("");
-      setNotice(grantTarget.effect === "deny" ? "تم تطبيق المنع المخصص للصلاحية." : "تم منح الصلاحية المخصصة بنجاح.");
-      await Promise.all([loadPerson(detail.person.id), loadList()]);
+      setNotice("تم الحفظ.");
     } catch (r) {
-      setError(r instanceof Error ? r.message : "تعذر حفظ الصلاحية.");
+      setError(r instanceof Error ? r.message : "تعذر الحفظ.");
     } finally {
+      await loadPerson(detail.person.id);
       setBusy(false);
     }
   }
 
-  async function revokeGrant(grantId: string) {
-    if (!detail) return;
+  async function toggleSuper(enabled: boolean) {
+    if (!detail || !confirm(enabled ? "منح صلاحية أدمن المنصة؟" : "سحب صلاحية أدمن المنصة؟")) return;
     setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      await post({ action: "revoke-grant", grantId });
-      setNotice("تم إلغاء الصلاحية المخصصة.");
-      await Promise.all([loadPerson(detail.person.id), loadList()]);
-    } catch (r) {
-      setError(r instanceof Error ? r.message : "تعذر إلغاء الصلاحية.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function restoreDefaults() {
-    if (!detail) return;
-    if (!confirm(`استعادة الصلاحيات الافتراضية لـ «${detail.person.fullName}» وإلغاء جميع الصلاحيات المخصصة؟`)) return;
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      await post({ action: "restore-defaults", volunteerId: detail.person.id });
-      setNotice("تمت استعادة الصلاحيات الافتراضية بنجاح.");
-      await Promise.all([loadPerson(detail.person.id), loadList()]);
-    } catch (r) {
-      setError(r instanceof Error ? r.message : "تعذر استعادة الصلاحيات.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function toggleSuperAdmin(enabled: boolean) {
-    if (!detail) return;
-    const msg = enabled
-      ? `منح صلاحية أدمن المنصة (Super Admin) لـ «${detail.person.fullName}»؟ سيتمكن من الوصول الكامل وإدارة الإعدادات والصلاحيات.`
-      : `سحب صلاحية أدمن المنصة (Super Admin) من «${detail.person.fullName}»؟`;
-    if (!confirm(msg)) return;
-    setBusy(true);
-    setError("");
-    setNotice("");
     try {
       await post({ action: "set-super-admin", volunteerId: detail.person.id, enabled });
-      setNotice(enabled ? "تم منح صلاحية أدمن المنصة." : "تم سحب صلاحية أدمن المنصة.");
-      await Promise.all([loadPerson(detail.person.id), loadList()]);
+      await loadPerson(detail.person.id);
     } catch (r) {
-      setError(r instanceof Error ? r.message : "تعذر تحديث صلاحية أدمن المنصة.");
+      setError(r instanceof Error ? r.message : "تعذر الحفظ.");
     } finally {
       setBusy(false);
     }
   }
 
-  if (!data) {
-    return error ? (
-      <p className="team-error" role="alert">{error}</p>
-    ) : (
-      <p className="team-loading"><Loader2 className="animate-spin" aria-hidden="true" /> جارٍ التحميل…</p>
-    );
-  }
+  if (!data) return error ? <p className="team-error" role="alert">{error}</p> : <p className="team-loading"><Loader2 className="animate-spin" aria-hidden="true" /> جارٍ التحميل…</p>;
 
   return (
-    <section>
-      {notice && <p className="team-success" role="status">{notice}</p>}
-      {error && <p className="team-error mb-4" role="alert">{error}</p>}
-
-      <div className="team-filter-panel mb-5">
-        <div className="team-simple-filters team-volunteer-filters">
-          <label className="team-search">
-            <span className="sr-only">بحث بالاسم</span>
-            <Search size={18} aria-hidden="true" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="ابحث بالاسم أو اسم المستخدم…"
-              maxLength={80}
-            />
-          </label>
-          <label className="team-field">
-            <span>الجامعة</span>
-            <select value={university} onChange={(e) => setUniversity(e.target.value)}>
-              <option value="">كل الجامعات</option>
-              {universities.map((u) => <option key={u} value={u}>{u}</option>)}
-            </select>
-          </label>
-          <label className="team-field">
-            <span>الدور</span>
-            <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
-              <option value="">كل الأدوار</option>
-              {data.roles.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
-            </select>
-          </label>
-          <label className="team-field">
-            <span>الوحدة أو القسم</span>
-            <select value={teamFilter} onChange={(e) => setTeamFilter(e.target.value)}>
-              <option value="">كل الوحدات</option>
-              {data.teams.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
-            </select>
-          </label>
-          <label className="team-field">
-            <span>حالة العضوية</span>
-            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-              <option value="">الكل</option>
-              <option value="نشط">نشط</option>
-              <option value="غير نشط">غير نشط</option>
-              <option value="متوقف مؤقتًا">متوقف مؤقتًا</option>
-            </select>
-          </label>
+    <section className="space-y-4">
+      {error && <p className="team-error" role="alert">{error}</p>}
+      {notice && <p role="status" className="text-sm text-green-800">{notice}</p>}
+      {!detail || !selectedId ? (
+        <div className="platform-card space-y-3">
+          <input className="team-input w-full" placeholder="ابحث بالاسم أو الجامعة" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <ul className="m-0 p-0 list-none divide-y divide-[#752026]/10">
+            {people.map((p) => (
+              <li key={p.id}>
+                <button type="button" className="w-full text-right py-2.5 text-sm" onClick={() => { setDetail(null); setNotice(""); setSelectedId(p.id); }}>
+                  {p.fullName} <span className="text-gray-500">— {p.university}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
         </div>
-      </div>
-
-      <div className="grid gap-5 lg:grid-cols-[360px_1fr] items-start">
-        <div className="platform-card" style={{ maxHeight: "72vh", overflowY: "auto" }}>
-          <div className="platform-row mb-3">
-            <h3 className="font-heading m-0 flex items-center gap-2">
-              <Users size={17} aria-hidden="true" />
-              الأعضاء ({filteredPeople.length.toLocaleString("ar-EG")})
-            </h3>
+      ) : (
+        <div className="platform-card space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-heading text-base m-0">{detail.person.fullName}</h2>
+            <button type="button" className="text-sm underline" onClick={() => { setSelectedId(""); setDetail(null); }}>رجوع</button>
           </div>
-          {filteredPeople.length === 0 ? (
-            <p className="platform-muted">لا يوجد أشخاص مطابقون للتصفية.</p>
-          ) : (
-            <div className="platform-list">
-              {filteredPeople.map((p) => {
-                const active = selectedId === p.id;
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedId(p.id);
-                      setGrantTarget(null);
-                      setNotice("");
-                      setError("");
-                    }}
-                    className={`platform-item text-right w-full transition-colors ${active ? "border-[#752026] bg-[#7520260d]" : "hover:border-[#D6AD63]"}`}
-                  >
-                    <div className="platform-row">
-                      <strong className="text-[#350E15] text-sm">{p.fullName}</strong>
-                      <div className="flex gap-1">
-                        {p.isSuperAdmin && <span className="platform-chip platform-chip-gold">أدمن المنصة</span>}
-                        {p.customGrantsCount > 0 && (
-                          <span className="platform-chip">{p.customGrantsCount.toLocaleString("ar-EG")} مخصصة</span>
-                        )}
-                      </div>
-                    </div>
-                    <p className="platform-muted text-xs mt-1">
-                      {[p.university || "مركزي", p.roles.map((r) => r.title).join("، ") || "دون دور", p.status].join(" · ")}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
+          <p className="platform-muted m-0 text-sm">{detail.person.roles.map((r) => r.title).join("، ") || "بدون دور"}</p>
+          <ul className="m-0 p-0 list-none divide-y divide-[#752026]/10">
+            {data.sections.map((s) => {
+              const on = s.permissions.every((p) => has(p.key));
+              return (
+                <li key={s.id}>
+                  <label className="flex items-center gap-3 py-3 text-sm cursor-pointer">
+                    <input type="checkbox" checked={on} disabled={busy} onChange={(e) => void toggle(s, e.target.checked)} />
+                    {s.title}
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+          {isSuperAdmin && (
+            <label className="flex items-center gap-3 pt-2 text-sm cursor-pointer border-t border-[#752026]/10">
+              <input type="checkbox" checked={detail.person.isSuperAdmin} disabled={busy} onChange={(e) => void toggleSuper(e.target.checked)} />
+              أدمن المنصة (صلاحية كاملة)
+            </label>
           )}
         </div>
-
-        <div className="platform-card">
-          {!selectedId ? (
-            <p className="platform-empty">اختر شخصًا من القائمة لعرض صلاحياته وتعديلها.</p>
-          ) : detailLoading || !detail ? (
-            <p className="team-loading"><Loader2 className="animate-spin" aria-hidden="true" /> جارٍ تحميل الصلاحيات…</p>
-          ) : (
-            <div>
-              <div className="platform-row pb-4 mb-4 border-b border-[var(--line)]">
-                <div>
-                  <h3 className="font-heading text-lg m-0 flex items-center gap-2">
-                    {detail.person.fullName}
-                    {detail.person.isSuperAdmin && (
-                      <span className="platform-chip platform-chip-gold">
-                        <ShieldCheck size={13} aria-hidden="true" /> أدمن المنصة
-                      </span>
-                    )}
-                  </h3>
-                  <p className="platform-muted mt-1 m-0">
-                    {detail.person.university || "مركزي"} · {detail.person.status}
-                    {detail.person.username ? ` · @${detail.person.username}` : " · بدون حساب دخول"}
-                  </p>
-                  {detail.person.roles.length > 0 && (
-                    <div className="platform-chips mt-2">
-                      {detail.person.roles.map((r) => (
-                        <span key={r.id} className="platform-chip">{r.title} — {r.scope}</span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {isSuperAdmin && detail.person.accountId && (
-                    <button
-                      type="button"
-                      className={`team-button ${detail.person.isSuperAdmin ? "team-button-danger" : "team-button-secondary"}`}
-                      disabled={busy}
-                      onClick={() => void toggleSuperAdmin(!detail.person.isSuperAdmin)}
-                    >
-                      <Shield size={15} aria-hidden="true" />
-                      {detail.person.isSuperAdmin ? "سحب صلاحية أدمن المنصة" : "ترقية إلى أدمن المنصة"}
-                    </button>
-                  )}
-                  {detail.grants.length > 0 && (
-                    <button
-                      type="button"
-                      className="team-button team-button-secondary"
-                      disabled={busy}
-                      onClick={() => void restoreDefaults()}
-                    >
-                      <RotateCcw size={15} aria-hidden="true" />
-                      استعادة الصلاحيات الافتراضية
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div className="platform-chips mb-4">
-                <span className="platform-chip platform-chip-muted">١. صلاحيات أساسية للجميع</span>
-                <span className="platform-chip">٢. صلاحيات افتراضية من الدور</span>
-                <span className="platform-chip platform-chip-gold">٣. صلاحيات مخصصة (منح / منع)</span>
-              </div>
-
-              {detail.grants.length > 0 && (
-                <div className="mb-5 p-4 rounded-xl border border-[var(--line)] bg-[#fffaf5]">
-                  <h4 className="font-heading text-sm text-brand-primary mb-2">الصلاحيات المخصصة النشطة ({detail.grants.length})</h4>
-                  <div className="platform-list">
-                    {detail.grants.map((g) => (
-                      <div key={g.id} className="platform-row text-sm py-1 border-b border-[var(--line)] last:border-b-0">
-                        <div>
-                          <span className={`platform-chip ${g.effect === "deny" ? "platform-chip-gold" : ""}`}>
-                            {g.effect === "deny" ? "منع" : "منح"}: {g.permission}
-                          </span>
-                          <span className="platform-muted mr-2">
-                            {g.university || "كل الجامعات"} · {g.sector ? SECTOR_LABELS[g.sector] : "كلا القطاعين"} · السبب: {g.reason}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          className="team-text-button team-delete-action"
-                          disabled={busy}
-                          onClick={() => void revokeGrant(g.id)}
-                        >
-                          إلغاء
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="space-y-5">
-                {data.sections.map((section) => (
-                  <section key={section.id} className="border border-[var(--line)] rounded-2xl p-4 bg-[#fff6]">
-                    <h4 className="font-heading text-base text-brand-primary mb-3">{section.title}</h4>
-                    <div className="divide-y divide-[var(--line)]">
-                      {section.permissions.map((perm) => {
-                        const isSuper = detail.person.isSuperAdmin;
-                        const hasAllow = isSuper || detail.allow.some((a) => a.permission === perm.key);
-                        const hasDeny = detail.deny.some((d) => d.permission === perm.key);
-                        const roleSrc = detail.roleSources[perm.key] || [];
-                        const customGrants = detail.grants.filter((g) => g.permission === perm.key);
-                        const kindMeta = KIND_BADGES[perm.kind] || KIND_BADGES.view;
-                        const editingThis = grantTarget?.key === perm.key;
-
-                        return (
-                          <div key={perm.key} className="py-3">
-                            <div className="platform-row">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className={`inline-flex items-center gap-1 text-sm font-medium ${hasAllow && !hasDeny ? "text-[#350E15]" : "text-[var(--text-muted)]"}`}>
-                                  {hasAllow && !hasDeny ? (
-                                    <Check size={15} className="text-[#41644b]" aria-hidden="true" />
-                                  ) : hasDeny ? (
-                                    <ShieldAlert size={15} className="text-[#8d2026]" aria-hidden="true" />
-                                  ) : null}
-                                  {perm.label}
-                                </span>
-                                <span className={`platform-chip ${kindMeta.cls}`}>{kindMeta.label}</span>
-                                {perm.base && <span className="platform-chip platform-chip-muted">أساسي</span>}
-                                {roleSrc.length > 0 && (
-                                  <span className="platform-chip">من الدور: {roleSrc.join("، ")}</span>
-                                )}
-                                {customGrants.map((cg) => (
-                                  <span key={cg.id} className="platform-chip platform-chip-gold">
-                                    مخصص ({cg.effect === "deny" ? "منع" : "منح"})
-                                  </span>
-                                ))}
-                              </div>
-
-                              {!isSuper && (
-                                <div className="flex flex-wrap gap-1">
-                                  <button
-                                    type="button"
-                                    className="team-text-button"
-                                    disabled={busy}
-                                    onClick={() => {
-                                      setGrantTarget({ key: perm.key, effect: "allow" });
-                                      setGrantUniversity(detail.person.university || "");
-                                      setGrantSector("");
-                                      setGrantTeam("");
-                                      setGrantReason("");
-                                    }}
-                                  >
-                                    منح مخصص
-                                  </button>
-                                  {isSuperAdmin && (
-                                    <button
-                                      type="button"
-                                      className="team-text-button team-delete-action"
-                                      disabled={busy}
-                                      onClick={() => {
-                                        setGrantTarget({ key: perm.key, effect: "deny" });
-                                        setGrantUniversity("");
-                                        setGrantSector("");
-                                        setGrantTeam("");
-                                        setGrantReason("");
-                                      }}
-                                    >
-                                      منع
-                                    </button>
-                                  )}
-                                </div>
-                              )}
-                            </div>
-
-                            {editingThis && grantTarget && (
-                              <div className="mt-3 p-3 rounded-xl border border-[var(--line)] bg-[var(--bg-base)]">
-                                <p className="text-xs font-medium text-brand-primary mb-2">
-                                  {grantTarget.effect === "deny" ? `منع صلاحية: ${perm.label}` : `منح صلاحية: ${perm.label}`}
-                                </p>
-                                <div className="team-simple-filters mb-3">
-                                  <label className="team-field">
-                                    <span>النطاق الجامعي</span>
-                                    <select value={grantUniversity} onChange={(e) => setGrantUniversity(e.target.value)}>
-                                      <option value="">كل الجامعات / مركزي</option>
-                                      {universities.map((u) => <option key={u} value={u}>{u}</option>)}
-                                    </select>
-                                  </label>
-                                  <label className="team-field">
-                                    <span>القطاع</span>
-                                    <select value={grantSector} onChange={(e) => setGrantSector(e.target.value)}>
-                                      <option value="">كلا القطاعين</option>
-                                      <option value="youth">الشباب</option>
-                                      <option value="women">الطالبات</option>
-                                    </select>
-                                  </label>
-                                  <label className="team-field">
-                                    <span>الفريق (اختياري)</span>
-                                    <select value={grantTeam} onChange={(e) => setGrantTeam(e.target.value)}>
-                                      <option value="">كل الفرق</option>
-                                      {data.teams.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
-                                    </select>
-                                  </label>
-                                </div>
-                                <label className="team-field mb-3">
-                                  <span>سبب التعديل *</span>
-                                  <input
-                                    value={grantReason}
-                                    onChange={(e) => setGrantReason(e.target.value)}
-                                    placeholder="مثال: تكليف مؤقت لمتابعة ملف العلاقات"
-                                    maxLength={300}
-                                  />
-                                </label>
-                                <div className="flex gap-2">
-                                  <button type="button" className="team-button" disabled={busy} onClick={() => void submitGrant()}>
-                                    {busy && <Loader2 size={14} className="animate-spin" aria-hidden="true" />}
-                                    تأكيد
-                                  </button>
-                                  <button type="button" className="team-button team-button-secondary" disabled={busy} onClick={() => setGrantTarget(null)}>
-                                    إلغاء
-                                  </button>
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </section>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
+      )}
     </section>
   );
 }
 
-interface DashboardSectionConfig {
-  id: string;
-  title: string;
-  visible: boolean;
-  order: number;
-  audience: string;
-}
-interface HomeVolunteerFormConfig {
-  enabled: boolean;
-  formSlug: string;
-  eyebrow: string;
-  title: string;
-  description: string;
-  buttonText: string;
-  placement: string;
-}
-
-function PlatformCustomization() {
-  const [sections, setSections] = useState<DashboardSectionConfig[]>([]);
-  const [homeForm, setHomeForm] = useState<HomeVolunteerFormConfig | null>(null);
-  const [publicForms, setPublicForms] = useState<{ id: string; slug: string; title: string; status: string }[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-
-  useEffect(() => {
-    Promise.all([
-      get<{ settings: { "dashboard.sections": DashboardSectionConfig[]; "public.homeVolunteerForm": HomeVolunteerFormConfig } }>("settings"),
-      teamRequest<{ forms?: { id: string; slug: string; title: string; formType?: string; status?: string; active?: boolean }[] }>({}, "/api/forms?view=manage").catch(() => ({ forms: [] })),
-    ])
-      .then(([s, f]) => {
-        const list = (s.settings["dashboard.sections"] || []).slice().sort((a, b) => a.order - b.order);
-        setSections(list);
-        setHomeForm(s.settings["public.homeVolunteerForm"]);
-        setPublicForms(
-          (f.forms || [])
-            .filter((x) => x.formType === "public" && (x.status === "published" || x.active))
-            .map((x) => ({ id: x.id, slug: x.slug, title: x.title, status: x.status || "published" })),
-        );
-      })
-      .catch((r) => setError(r instanceof Error ? r.message : "تعذر تحميل إعدادات التخصيص."))
-      .finally(() => setLoading(false));
-  }, []);
-
-  function moveSection(index: number, delta: number) {
-    const target = index + delta;
-    if (target < 0 || target >= sections.length) return;
-    const copy = sections.slice();
-    [copy[index], copy[target]] = [copy[target], copy[index]];
-    setSections(copy.map((s, i) => ({ ...s, order: i + 1 })));
-  }
-
-  async function saveSections() {
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      await post({ action: "settings", key: "dashboard.sections", value: sections });
-      setNotice("تم حفظ ترتيب وظهور أقسام الصفحة الرئيسية للفريق.");
-    } catch (r) {
-      setError(r instanceof Error ? r.message : "تعذر الحفظ.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function saveHomeForm() {
-    if (!homeForm) return;
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      await post({ action: "settings", key: "public.homeVolunteerForm", value: homeForm });
-      setNotice("تم حفظ إعدادات ربط نموذج التطوع بالموقع الرئيسي.");
-    } catch (r) {
-      setError(r instanceof Error ? r.message : "تعذر الحفظ.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (loading) {
-    return <p className="team-loading"><Loader2 className="animate-spin" aria-hidden="true" /> جارٍ التحميل…</p>;
-  }
-
-  return (
-    <div className="space-y-6">
-      {notice && <p className="team-success" role="status">{notice}</p>}
-      {error && <p className="team-error" role="alert">{error}</p>}
-
-      <section className="platform-card">
-        <div className="platform-row mb-4">
-          <div>
-            <h2 className="font-heading m-0">أقسام الصفحة الرئيسية للفريق (لوحتي)</h2>
-            <p className="platform-muted m-0">تحكم في إظهار أو إخفاء الأقسام وترتيبها والجمهور المستهدف دون حذف أي بيانات.</p>
-          </div>
-          <button type="button" className="team-button" disabled={busy} onClick={() => void saveSections()}>
-            {busy ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <Save size={15} aria-hidden="true" />}
-            حفظ الأقسام
-          </button>
-        </div>
-
-        <div className="platform-list">
-          {sections.map((s, idx) => (
-            <div key={s.id} className="platform-item">
-              <div className="platform-row">
-                <div className="flex items-center gap-3">
-                  <label className="platform-check">
-                    <input
-                      type="checkbox"
-                      checked={s.visible}
-                      onChange={(e) =>
-                        setSections((prev) => prev.map((x) => (x.id === s.id ? { ...x, visible: e.target.checked } : x)))
-                      }
-                    />
-                    <strong>{s.title}</strong>
-                  </label>
-                  <span className={`platform-chip ${s.visible ? "" : "platform-chip-muted"}`}>
-                    {s.visible ? "ظاهر" : "مخفي"}
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <label className="team-field" style={{ minWidth: 170 }}>
-                    <span className="sr-only">الجمهور</span>
-                    <select
-                      value={s.audience}
-                      onChange={(e) =>
-                        setSections((prev) => prev.map((x) => (x.id === s.id ? { ...x, audience: e.target.value } : x)))
-                      }
-                    >
-                      <option value="all">جميع الأعضاء</option>
-                      <option value="leads">المسؤولون فقط</option>
-                      <option value="volunteers">المتطوعون فقط</option>
-                      <option value="university">الفرق الجامعية</option>
-                      <option value="central">الفرق المركزية</option>
-                    </select>
-                  </label>
-                  <button type="button" className="team-icon-button" aria-label="تحريك لأعلى" disabled={idx === 0} onClick={() => moveSection(idx, -1)}>
-                    <ArrowUp size={16} />
-                  </button>
-                  <button type="button" className="team-icon-button" aria-label="تحريك لأسفل" disabled={idx === sections.length - 1} onClick={() => moveSection(idx, 1)}>
-                    <ArrowDown size={16} />
-                  </button>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {homeForm && (
-        <section className="platform-card">
-          <div className="platform-row mb-4">
-            <div>
-              <h2 className="font-heading m-0">نشر نموذج التطوع على الموقع الرئيسي</h2>
-              <p className="platform-muted m-0">تحديد النموذج العام المرتبط بقسم «كن جزءًا من الأثر» في الصفحة الرئيسية للموقع.</p>
-            </div>
-            <button type="button" className="team-button" disabled={busy} onClick={() => void saveHomeForm()}>
-              {busy ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <Save size={15} aria-hidden="true" />}
-              حفظ الإعدادات
-            </button>
-          </div>
-          <div className="platform-form">
-            <label className="platform-check">
-              <input
-                type="checkbox"
-                checked={homeForm.enabled}
-                onChange={(e) => setHomeForm({ ...homeForm, enabled: e.target.checked })}
-              />
-              إظهار قسم النموذج في الصفحة الرئيسية للموقع
-            </label>
-            <div className="team-form-grid">
-              <label className="team-field">
-                <span>النموذج العام المرتبط</span>
-                <select
-                  value={homeForm.formSlug}
-                  onChange={(e) => setHomeForm({ ...homeForm, formSlug: e.target.value })}
-                >
-                  <option value="volunteer">فرصة للتطوع في صحوة (/forms/volunteer)</option>
-                  {publicForms
-                    .filter((f) => f.slug !== "volunteer")
-                    .map((f) => (
-                      <option key={f.id} value={f.slug}>
-                        {f.title} (/forms/{f.slug})
-                      </option>
-                    ))}
-                </select>
-              </label>
-              <label className="team-field">
-                <span>موضع النشر في الصفحة الرئيسية</span>
-                <select
-                  value={homeForm.placement}
-                  onChange={(e) => setHomeForm({ ...homeForm, placement: e.target.value })}
-                >
-                  <option value="bottom">أسفل الصفحة (الموضع الافتراضي)</option>
-                  <option value="after-hero">بعد القسم التعريفي مباشرة</option>
-                  <option value="after-vision">بعد قسم الرؤية</option>
-                </select>
-              </label>
-              <label className="team-field">
-                <span>العنوان العلوي</span>
-                <input
-                  value={homeForm.eyebrow}
-                  onChange={(e) => setHomeForm({ ...homeForm, eyebrow: e.target.value })}
-                  maxLength={80}
-                />
-              </label>
-              <label className="team-field">
-                <span>العنوان الرئيسي</span>
-                <input
-                  value={homeForm.title}
-                  onChange={(e) => setHomeForm({ ...homeForm, title: e.target.value })}
-                  maxLength={120}
-                />
-              </label>
-              <label className="team-field team-field-full">
-                <span>وصف مختصر</span>
-                <input
-                  value={homeForm.description}
-                  onChange={(e) => setHomeForm({ ...homeForm, description: e.target.value })}
-                  maxLength={300}
-                />
-              </label>
-              <label className="team-field">
-                <span>نص الزر</span>
-                <input
-                  value={homeForm.buttonText}
-                  onChange={(e) => setHomeForm({ ...homeForm, buttonText: e.target.value })}
-                  maxLength={80}
-                />
-              </label>
-            </div>
-          </div>
-        </section>
-      )}
-    </div>
-  );
-}
 
 function Audit() {
   const [log, setLog] = useState<
@@ -1080,9 +429,7 @@ function Settings() {
 }
 
 const TABS = [
-  { id: "overview", label: "لوحة التحكم", needs: "overview", icon: LayoutGrid },
   { id: "permissions", label: "إدارة الصلاحيات", needs: "permissions", icon: KeyRound },
-  { id: "customize", label: "تخصيص المنصة", needs: "customize", icon: SlidersHorizontal },
   { id: "audit", label: "سجل التغييرات", needs: "audit", icon: Shield },
   { id: "settings", label: "الإعدادات", needs: "settings", icon: Save },
 ] as const;
@@ -1117,9 +464,7 @@ export default function AdminPanel({
           ))}
         </div>
       )}
-      {tab === "overview" && <OverviewHub onNavigateTab={setTab} />}
       {tab === "permissions" && <PermissionsManager isSuperAdmin={Boolean(abilities.superAdmin)} />}
-      {tab === "customize" && <PlatformCustomization />}
       {tab === "audit" && <Audit />}
       {tab === "settings" && <Settings />}
     </>

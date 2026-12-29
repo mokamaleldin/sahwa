@@ -23,7 +23,6 @@ function isWorkspacePath(path: string) {
       "/team/finance",
       "/team/volunteers",
       "/team/admin",
-      "/team/programs",
       "/team/relations",
       "/team/forms/inbox",
       "/team/forms/manage",
@@ -113,7 +112,6 @@ export default function TeamNavigation() {
               }}
             >
               <Link to="/">الموقع العام</Link>
-              <Link to="/ramadan">برنامج رمضان</Link>
               {nav?.profile && !user?.mustChangePassword && (
                 <>
                   <Link to="/team/account?tab=personal">بياناتي الشخصية</Link>
