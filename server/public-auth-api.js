@@ -2,7 +2,8 @@ import { randomBytes } from "node:crypto";
 import { hashPassword, verifyPassword, tokenHash } from "./auth.js";
 import { json, readInput, errorResponse } from "./http.js";
 import { TeamError } from "./team-data.js";
-import { UNIVERSITIES, GENDERS } from "../shared/team-options.js";
+import { GENDERS } from "../shared/team-options.js";
+import { TURKISH_UNIVERSITY_NAMES, isValidTurkishUniversity } from "../shared/turkish-universities.js";
 import {
   requireActor,
   createAccountSessionWithToken,
@@ -40,17 +41,8 @@ function cleanEmail(value) {
   return email;
 }
 
-async function availableUniversities(platformStore) {
-  const base = [...UNIVERSITIES];
-  if (platformStore?.listUniversityRequests) {
-    const reqs = await platformStore.listUniversityRequests();
-    for (const r of reqs) {
-      if (r.status === "approved" && r.universityName && !base.includes(r.universityName)) {
-        base.push(r.universityName);
-      }
-    }
-  }
-  return base;
+async function availableUniversities() {
+  return [...TURKISH_UNIVERSITY_NAMES];
 }
 
 async function generateUniqueStudentUsername(platformStore) {
@@ -108,16 +100,9 @@ export function createRegisterHandler(teamStore, platformStore) {
         return json({ error: "محاولات تسجيل كثيرة. حاول مجددًا بعد 15 دقيقة." }, 429, { "Retry-After": "900" });
       }
 
-      const universities = await availableUniversities(platformStore);
-      let university = typeof input.university === "string" ? input.university.trim() : "";
-      let requestedUniversityName = "";
-      let requestedCity = "";
-      if (university === "__request__" || (!universities.includes(university) && input.requestedUniversity)) {
-        requestedUniversityName = cleanText(input.requestedUniversity || university, 2, 120, "اسم الجامعة المطلوب إضافتها");
-        requestedCity = typeof input.requestedCity === "string" ? input.requestedCity.trim().slice(0, 80) : "";
-        university = requestedUniversityName;
-      } else if (!universities.includes(university)) {
-        throw new TeamError("اختر جامعتك من القائمة أو قدّم طلبًا لإضافتها.");
+      const university = typeof input.university === "string" ? input.university.trim() : "";
+      if (!isValidTurkishUniversity(university)) {
+        throw new TeamError("اختر جامعتك من القائمة المتاحة.");
       }
 
       if (await platformStore.emailTaken(email))
@@ -139,16 +124,6 @@ export function createRegisterHandler(teamStore, platformStore) {
         emailVerified: false,
       });
       if (!created?.id) throw new TeamError("تعذر إنشاء الحساب. حاول مجددًا.", 500);
-
-      let universityRequestId = null;
-      if (requestedUniversityName) {
-        universityRequestId = await platformStore.createUniversityRequest({
-          universityName: requestedUniversityName,
-          city: requestedCity,
-          accountId: created.id,
-          requesterEmail: email,
-        });
-      }
 
       const verifyToken = await issueAuthToken(platformStore, {
         accountId: created.id,
@@ -173,8 +148,6 @@ export function createRegisterHandler(teamStore, platformStore) {
         details: {
           accountId: created.id,
           university,
-          universityRequested: Boolean(requestedUniversityName),
-          universityRequestId,
         },
         isTest: false,
       });
@@ -183,7 +156,6 @@ export function createRegisterHandler(teamStore, platformStore) {
         authenticated: true,
         user: actor ? sessionUser(actor) : null,
         emailVerificationRequired: true,
-        universityRequestSubmitted: Boolean(requestedUniversityName),
         ...(input.clientMode === "token" ? { accessToken: token, expiresIn } : {}),
         ...(ALLOW_DEV_TOKENS() ? { devVerificationToken: verifyToken } : {}),
       };
@@ -391,6 +363,9 @@ export function createStudentAccountHandler(teamStore, platformStore, programSto
         const gender = input.gender !== undefined ? String(input.gender || "").trim() : actor.gender || "";
         if (gender && !GENDERS.includes(gender)) throw new TeamError("قيمة الجنس غير صالحة.");
         const university = input.university !== undefined ? String(input.university || "").trim().slice(0, 120) : actor.university || "";
+        if (actor.kind === "student" && input.university !== undefined && !isValidTurkishUniversity(university)) {
+          throw new TeamError("اختر جامعتك من القائمة المتاحة.");
+        }
         const marketingConsent = input.marketingConsent !== undefined ? Boolean(input.marketingConsent) : Boolean(actor.marketingConsent);
 
         await platformStore.updateStudentAccount(accountId, {

@@ -5,6 +5,18 @@ import { ArrowLeft, CheckCircle2, Eye, EyeOff, Loader2, LockKeyhole, UserPlus } 
 import { Link, Navigate, useNavigate, useSearchParams } from '../lib/navigation';
 import { useSession } from '../auth/useSession';
 import PageHeading, { PageEmblem } from '../components/shared/PageIdentity';
+import TeamComboField, { type ComboGroup } from '../components/Team/TeamComboField';
+import { TURKISH_UNIVERSITIES, isValidTurkishUniversity } from '../../shared/turkish-universities.js';
+
+const UNIVERSITY_GROUPS: ComboGroup[] = [
+  {
+    options: TURKISH_UNIVERSITIES.map((u, i) => ({
+      id: `tr-uni-${i}`,
+      title: `${u.ar} — ${u.tr}`,
+      keywords: `${u.ar} ${u.tr}`,
+    })),
+  },
+];
 
 export type AuthTab = 'login' | 'register';
 
@@ -39,13 +51,10 @@ export default function Auth({ initialTab = 'login' }: AuthProps) {
   const [loginError, setLoginError] = useState('');
 
   // Register state
-  const [universities, setUniversities] = useState<string[]>(['استنيا', 'بيلجي', 'جليشيم']);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('+90');
-  const [university, setUniversity] = useState('استنيا');
-  const [requestedUniversity, setRequestedUniversity] = useState('');
-  const [requestedCity, setRequestedCity] = useState('');
+  const [university, setUniversity] = useState('');
   const [gender, setGender] = useState('شاب');
   const [regPassword, setRegPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -58,19 +67,6 @@ export default function Auth({ initialTab = 'login' }: AuthProps) {
   useEffect(() => {
     setTab(initialTab);
   }, [initialTab]);
-
-  useEffect(() => {
-    if (typeof fetch !== 'function') return;
-    fetch('/api/auth/register', { cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (Array.isArray(data?.universities) && data.universities.length) {
-          setUniversities(data.universities);
-          setUniversity((prev) => (prev === '__request__' || data.universities.includes(prev) ? prev : data.universities[0]));
-        }
-      })
-      .catch(() => { /* keep defaults */ });
-  }, []);
 
   const defaultDest =
     user?.accessRole === 'student' || user?.accountType === 'student'
@@ -109,6 +105,10 @@ export default function Auth({ initialTab = 'login' }: AuthProps) {
       setRegError('كلمتا المرور غير متطابقتين.');
       return;
     }
+    if (!isValidTurkishUniversity(university)) {
+      setRegError('اختر جامعتك من القائمة المتاحة.');
+      return;
+    }
     setRegSubmitting(true);
     setRegError('');
     try {
@@ -121,8 +121,6 @@ export default function Auth({ initialTab = 'login' }: AuthProps) {
           email,
           phone,
           university,
-          requestedUniversity: university === '__request__' ? requestedUniversity : '',
-          requestedCity: university === '__request__' ? requestedCity : '',
           gender,
           password: regPassword,
           confirmPassword,
@@ -386,19 +384,17 @@ export default function Auth({ initialTab = 'login' }: AuthProps) {
 
                     <div className="grid sm:grid-cols-2 gap-4">
                       <div>
-                        <label htmlFor="reg-university" className="block text-sm font-medium text-[#350E15] mb-1.5">الجامعة</label>
-                        <select
-                          id="reg-university"
+                        <TeamComboField
+                          label="الجامعة"
+                          name="university"
                           value={university}
-                          onChange={(e) => setUniversity(e.target.value)}
-                          disabled={regSubmitting}
-                          className="login-input"
-                        >
-                          {universities.map((u) => (
-                            <option key={u} value={u}>{u}</option>
-                          ))}
-                          <option value="__request__">جامعتي غير موجودة — طلب إضافة</option>
-                        </select>
+                          onChange={setUniversity}
+                          groups={UNIVERSITY_GROUPS}
+                          allowCustom={false}
+                          required
+                          placeholder="ابحث باسم الجامعة (عربي أو تركي)"
+                          listLabel="جامعات تركيا"
+                        />
                       </div>
                       <div>
                         <label htmlFor="reg-gender" className="block text-sm font-medium text-[#350E15] mb-1.5">النوع</label>
@@ -414,32 +410,6 @@ export default function Auth({ initialTab = 'login' }: AuthProps) {
                         </select>
                       </div>
                     </div>
-
-                    {university === '__request__' && (
-                      <div className="rounded-xl border border-[#D6AD63]/40 bg-[#F2E9E2]/60 p-4 space-y-3">
-                        <p className="text-xs font-semibold text-[#752026]">طلب إضافة جامعة جديدة</p>
-                        <div className="grid sm:grid-cols-2 gap-3">
-                          <input
-                            type="text"
-                            required
-                            minLength={2}
-                            maxLength={120}
-                            value={requestedUniversity}
-                            onChange={(e) => setRequestedUniversity(e.target.value)}
-                            placeholder="اسم الجامعة"
-                            className="login-input"
-                          />
-                          <input
-                            type="text"
-                            maxLength={80}
-                            value={requestedCity}
-                            onChange={(e) => setRequestedCity(e.target.value)}
-                            placeholder="المدينة (اختياري)"
-                            className="login-input"
-                          />
-                        </div>
-                      </div>
-                    )}
 
                     <div className="grid sm:grid-cols-2 gap-4">
                       <div>
