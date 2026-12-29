@@ -9,6 +9,7 @@ const Header: React.FC = () => {
   const [isScrolled, setIsScrolled] = useState(false);
   const [navPrograms, setNavPrograms] = useState<Array<{ slug: string; name: string }>>([]);
   const { status, user } = useSession();
+  const accountHref = status === 'authenticated' && user?.accessRole !== 'student' && user?.accountType !== 'student' ? '/team' : '/account';
   const location = useLocation();
 
   useEffect(() => {
@@ -38,8 +39,6 @@ const Header: React.FC = () => {
     setIsMenuOpen(false);
   }, [location.pathname]);
 
-  const isTeamMember = status === 'authenticated' && user?.accessRole !== 'student' && user?.accountType !== 'student';
-  const isStudent = status === 'authenticated' && (user?.accessRole === 'student' || user?.accountType === 'student');
 
   const programLinks = navPrograms.map((p) => ({
     to: p.slug === 'ramadan' ? '/ramadan' : `/programs/${p.slug}`,
@@ -52,20 +51,16 @@ const Header: React.FC = () => {
     ...programLinks,
     ...(SITE_FEATURES.library ? [{ to: '/library', label: 'المكتبة' }] : []),
     { to: '/social', label: 'تابعنا' },
-    ...(isTeamMember
-      ? [
-          { to: '/account', label: 'حسابي' },
-          { to: '/team', label: 'مساحة فريق صحوة' },
-        ]
-      : isStudent
-        ? [{ to: '/account', label: 'حسابي' }]
-        : status === 'anonymous' || status === 'error'
-          ? [{ to: '/login', label: 'تسجيل الدخول / إنشاء حساب' }]
-          : []),
+    ...(status === 'authenticated'
+      ? [{ to: accountHref, label: 'حسابي' }]
+      : status === 'anonymous' || status === 'error'
+        ? [{ to: '/login', label: 'تسجيل الدخول / إنشاء حساب' }]
+        : []),
   ];
 
   const isLinkActive = (to: string) => {
     if (to === '/') return location.pathname === '/';
+    if (to === '/team') return location.pathname.startsWith('/team') || location.pathname === '/account';
     if (to === '/login') return location.pathname.startsWith('/login') || location.pathname.startsWith('/register');
     return location.pathname.startsWith(to) || (to === '/team' && location.pathname === '/studio');
   };
@@ -158,7 +153,6 @@ const Header: React.FC = () => {
                   </Link>
                 );
               })}
-              {status === 'loading' && <Link to="/team" className="tap-target flex px-4 py-3 text-brand-primary">مساحة الفريق</Link>}
             </div>
           </nav>
         )}

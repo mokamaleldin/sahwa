@@ -6,7 +6,6 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
-  ExternalLink,
   KeyRound,
   LayoutGrid,
   Loader2,
@@ -139,7 +138,7 @@ function formatDetails(details: Json) {
 }
 
 const OVERVIEW_SECTIONS = [
-  { title: "إدارة البرامج التفاعلية (رمضان)", desc: "إدارة برنامج رمضان، الحسابات الطلابية، المهام، البازل، المسابقات، وسجل النقاط.", href: "/team/programs" },
+  { title: "البرنامج التفاعلي", desc: "إدارة برنامج رمضان، الحسابات الطلابية، المهام، البازل، المسابقات، وسجل النقاط.", href: "/team/programs" },
   { title: "إدارة المتطوعين والأعضاء", desc: "سجلات المتطوعين، الأدوار، الحسابات، والمسيرة التنظيمية.", href: "/team/volunteers" },
   { title: "دليل فريق صحوة والجامعات", desc: "استعراض الأعضاء والجامعات والفروع المسجلة.", href: "/team/people" },
   { title: "إدارة الأنشطة والفعاليات", desc: "متابعة الفعاليات الجامعية والمركزية ونشرها.", href: "/team/events" },
@@ -156,43 +155,19 @@ const OVERVIEW_SECTIONS = [
 
 function OverviewHub({ onNavigateTab }: { onNavigateTab: (tab: string) => void }) {
   return (
-    <section>
-      <div className="platform-card mb-6" style={{ background: "linear-gradient(135deg, #fffaf5 0%, #f6ede4 100%)", borderColor: "#d6ad6355" }}>
-        <div className="platform-row">
-          <div>
-            <h2 className="font-heading text-lg text-brand-primary m-0 flex items-center gap-2">
-              <ShieldCheck size={20} aria-hidden="true" />
-              لوحة تحكم أدمن منصة صحوة
-            </h2>
-            <p className="platform-muted mt-1 m-0">
-              وصول شامل إلى جميع أقسام المنصة، إدارة صلاحيات الأفراد، وتخصيص واجهة المنصة والموقع الرئيسي.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className="team-button" onClick={() => onNavigateTab("permissions")}>
-              <KeyRound size={16} aria-hidden="true" />
-              إدارة الصلاحيات
-            </button>
-            <button type="button" className="team-button team-button-secondary" onClick={() => onNavigateTab("customize")}>
-              <SlidersHorizontal size={16} aria-hidden="true" />
-              تخصيص المنصة
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div className="platform-grid platform-grid-3">
+    <section className="platform-card">
+      <ul className="m-0 p-0 list-none divide-y divide-[#752026]/10">
+        <li>
+          <button type="button" className="w-full text-right py-3 text-sm font-medium text-brand-primary" onClick={() => onNavigateTab("permissions")}>
+            إدارة الصلاحيات
+          </button>
+        </li>
         {OVERVIEW_SECTIONS.map((s) => (
-          <Link key={s.href} href={s.href} className="platform-card platform-tool-card">
-            <h3 className="font-heading">{s.title}</h3>
-            <p>{s.desc}</p>
-            <span className="team-card-action">
-              فتح القسم
-              <ExternalLink size={15} aria-hidden="true" />
-            </span>
-          </Link>
+          <li key={s.href}>
+            <Link href={s.href} className="block py-3 text-sm text-brand-primary">{s.title}</Link>
+          </li>
         ))}
-      </div>
+      </ul>
     </section>
   );
 }
