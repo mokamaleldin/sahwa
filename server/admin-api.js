@@ -19,6 +19,7 @@ import {
   isProtectedLead,
   mayManagePerson,
   roleDefaults,
+  roleSectionStates,
   scopesFor,
   volunteerTargets,
 } from "./platform/access.js";
@@ -197,10 +198,12 @@ export function createAdminHandler(teamStore, platformStore) {
               })
               .filter((p) => p && (global || (p.delegable && canAny(actor, p.key)))),
           })).filter((s) => s.permissions.length > 0);
+          const roleOverrides = await platformStore.setting("role.sectionOverrides", {});
           return json({
             people,
             sections,
             roles: PLATFORM_ROLES.map((r) => ({ id: r.id, title: r.title, category: r.category, team: r.team })),
+            roleStates: Object.fromEntries(PLATFORM_ROLES.map((r) => [r.id, roleSectionStates(r.id, roleOverrides)])),
             teams: Object.entries(TEAM_TITLES).map(([id, title]) => ({ id, title })),
             isSuperAdmin: isSuperAdmin(actor),
           });
@@ -210,7 +213,11 @@ export function createAdminHandler(teamStore, platformStore) {
           const { person, assignments, targets } = await loadTarget(platformStore, actor, new URL(request.url).searchParams.get("id"));
           const global = isGlobalAdmin(actor);
           if (!global && (isProtectedLead(assignments) || !can(actor, "permissions.delegate", targets))) throw forbidden();
-          const [grants, account] = await Promise.all([platformStore.grantsOf(person.id), platformStore.accountForVolunteer(person.id)]);
+          const [grants, account, roleOverrides] = await Promise.all([
+            platformStore.grantsOf(person.id),
+            platformStore.accountForVolunteer(person.id),
+            platformStore.setting("role.sectionOverrides", {}),
+          ]);
           const targetActor = {
             kind: "account",
             id: person.id,
@@ -220,7 +227,7 @@ export function createAdminHandler(teamStore, platformStore) {
             assignments: assignments.map((a) => ({ id: a.id, roleId: a.roleId, university: a.university, sector: a.sector })),
             grants,
           };
-          const built = buildPermissions(targetActor);
+          const built = buildPermissions(targetActor, roleOverrides);
           const roleSources = new Map();
           if (person.status === "نشط") {
             for (const a of assignments) {
@@ -528,6 +535,21 @@ export function createAdminHandler(teamStore, platformStore) {
         await platformStore.setSuperAdmin(account.accountId, enabled);
         await audit("account.super-admin", person.id, { username: account.username, enabled });
         return json({ saved: true, enabled });
+      }
+
+      if (action === "set-role-section") {
+        if (!isGlobalAdmin(actor) && !canAny(actor, "permissions.manage")) throw forbidden();
+        const roleId = typeof input.roleId === "string" ? input.roleId : "";
+        const sectionId = typeof input.sectionId === "string" ? input.sectionId : "";
+        if (!roleById(roleId)) throw new TeamError("اختر دورًا صحيحًا.");
+        if (!PERMISSION_SECTIONS.some((s) => s.id === sectionId)) throw new TeamError("اختر قسمًا صحيحًا.");
+        const enabled = input.enabled === true;
+        const current = await platformStore.setting("role.sectionOverrides", {});
+        const next = { ...(current && typeof current === "object" ? current : {}) };
+        next[roleId] = { ...(next[roleId] && typeof next[roleId] === "object" ? next[roleId] : {}), [sectionId]: enabled };
+        await platformStore.setSetting("role.sectionOverrides", next, label);
+        await audit("role.permissions", null, { roleId, sectionId, enabled });
+        return json({ saved: true, roleStates: roleSectionStates(roleId, next) });
       }
 
       if (action === "restore") {

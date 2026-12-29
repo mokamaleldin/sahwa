@@ -173,9 +173,16 @@ interface PersonPermDetail {
 }
 
 function PermissionsManager({ isSuperAdmin }: { isSuperAdmin: boolean }) {
-  const [data, setData] = useState<{ people: PermPerson[]; sections: PermSection[] } | null>(null);
+  const [data, setData] = useState<{
+    people: PermPerson[];
+    sections: PermSection[];
+    roles?: { id: string; title: string; category: string; team: string }[];
+    roleStates?: Record<string, Record<string, boolean>>;
+  } | null>(null);
+  const [mode, setMode] = useState<"people" | "roles">("people");
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState("");
+  const [selectedRoleId, setSelectedRoleId] = useState("");
   const [detail, setDetail] = useState<PersonPermDetail | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -256,13 +263,86 @@ function PermissionsManager({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     }
   }
 
+  async function toggleRoleSection(roleId: string, sectionId: string, enabled: boolean) {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const res = await post<{ roleStates?: Record<string, boolean> }>({ action: "set-role-section", roleId, sectionId, enabled });
+      if (res.roleStates) {
+        setData((prev) => prev ? { ...prev, roleStates: { ...(prev.roleStates || {}), [roleId]: res.roleStates! } } : prev);
+      }
+      setNotice("تم حفظ صلاحية الدور.");
+    } catch (r) {
+      setError(r instanceof Error ? r.message : "تعذر الحفظ.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (!data) return error ? <p className="team-error" role="alert">{error}</p> : <p className="team-loading"><Loader2 className="animate-spin" aria-hidden="true" /> جارٍ التحميل…</p>;
+
+  const roles = data.roles || [];
+  const selectedRole = roles.find((r) => r.id === selectedRoleId) || null;
+  const roleState = selectedRole ? data.roleStates?.[selectedRole.id] || {} : {};
 
   return (
     <section className="space-y-4">
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          className={mode === "people" ? "team-button" : "team-button team-button-secondary"}
+          onClick={() => { setMode("people"); setNotice(""); setError(""); }}
+        >
+          صلاحيات الأفراد
+        </button>
+        <button
+          type="button"
+          className={mode === "roles" ? "team-button" : "team-button team-button-secondary"}
+          onClick={() => { setMode("roles"); setNotice(""); setError(""); }}
+        >
+          صلاحيات الأدوار
+        </button>
+      </div>
       {error && <p className="team-error" role="alert">{error}</p>}
       {notice && <p role="status" className="text-sm text-green-800">{notice}</p>}
-      {!detail || !selectedId ? (
+      {mode === "roles" ? (
+        !selectedRole ? (
+          <div className="platform-card space-y-3">
+            <ul className="m-0 p-0 list-none divide-y divide-[#752026]/10">
+              {roles.map((r) => (
+                <li key={r.id}>
+                  <button type="button" className="w-full text-right py-2.5 text-sm" onClick={() => { setNotice(""); setSelectedRoleId(r.id); }}>
+                    {r.title}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <div className="platform-card space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-heading text-base m-0">{selectedRole.title}</h2>
+              <button type="button" className="text-sm underline" onClick={() => setSelectedRoleId("")}>رجوع</button>
+            </div>
+            <ul className="m-0 p-0 list-none divide-y divide-[#752026]/10">
+              {data.sections.map((s) => (
+                <li key={s.id}>
+                  <label className="flex items-center gap-3 py-3 text-sm cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(roleState[s.id])}
+                      disabled={busy}
+                      onChange={(e) => void toggleRoleSection(selectedRole.id, s.id, e.target.checked)}
+                    />
+                    {s.title}
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )
+      ) : !detail || !selectedId ? (
         <div className="platform-card space-y-3">
           <input className="team-input w-full" placeholder="ابحث بالاسم أو الجامعة" value={query} onChange={(e) => setQuery(e.target.value)} />
           <ul className="m-0 p-0 list-none divide-y divide-[#752026]/10">
