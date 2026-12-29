@@ -41,8 +41,8 @@
 .team-field > span,.team-field > label { color:var(--brand-primary-dark); font-weight:500; }
 .team-field small { color:var(--text-muted); font-size:11px; font-weight:400; }
 .team-field :is(span,label) small { margin-inline-start:5px; }
-.team-field input,.team-field select,.team-field textarea { display:block; width:100%; min-height:45px; border:1px solid var(--line); border-radius:10px; background:var(--bg-base); padding:10px 12px; font:inherit; color:var(--text-main); }
-.team-field :is(input,select,textarea):focus-visible { border-color:var(--brand-primary); outline:2px solid var(--brand-primary); outline-offset:2px; }
+.team-field input,.team-field select,.team-field textarea,.team-input { display:block; width:100%; min-height:45px; border:1px solid var(--line); border-radius:10px; background:var(--bg-base); padding:10px 12px; font:inherit; color:var(--text-main); }
+.team-field :is(input,select,textarea):focus-visible,.team-input:focus-visible { border-color:var(--brand-primary); outline:2px solid var(--brand-primary); outline-offset:2px; }
 .team-field select { padding-inline-end:27px; text-overflow:ellipsis; }
 .team-field textarea { resize:vertical; line-height:1.8; }
 @supports (appearance: base-select) {

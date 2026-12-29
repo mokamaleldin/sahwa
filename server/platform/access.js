@@ -163,8 +163,24 @@ function fill(template, assignment) {
   };
 }
 
+const SECTION_BY_ID = new Map();
+
+export function roleSectionStates(roleId, roleOverrides = {}) {
+  const ov = roleOverrides?.[roleId] || {};
+  const defKeys = new Set(roleDefaults(roleId).map(([k]) => k).concat(BASE));
+  const out = {};
+  for (const sec of PERMISSION_SECTIONS) {
+    if (ov[sec.id] !== undefined) {
+      out[sec.id] = Boolean(ov[sec.id]);
+    } else {
+      out[sec.id] = sec.permissions.some((p) => defKeys.has(p.key));
+    }
+  }
+  return out;
+}
+
 // actor: { kind, isSuperAdmin, isTest, volunteerId, assignments: [{roleId, university, sector}], grants: [...] }
-export function buildPermissions(actor) {
+export function buildPermissions(actor, roleOverrides = actor?.roleOverrides || {}) {
   const allow = [];
   const deny = [];
   if (actor.kind === "student") {
@@ -182,8 +198,33 @@ export function buildPermissions(actor) {
     if (!role || (role.scope === "university" && !assignment.university)
       || (role.sector === "required" && !["youth", "women"].includes(assignment.sector))
       || (["youth","women"].includes(role.sector) && assignment.sector !== role.sector)) continue;
-    for (const [permission, template] of roleDefaults(assignment.roleId))
-      allow.push({ permission, ...fill(template, assignment), source: `role:${assignment.roleId}` });
+    const ov = roleOverrides?.[assignment.roleId] || {};
+    const suppressed = new Set();
+    for (const [secId, enabled] of Object.entries(ov)) {
+      if (enabled === false) {
+        const sec = SECTION_BY_ID.get(secId);
+        if (sec) for (const p of sec.permissions) suppressed.add(p.key);
+      }
+    }
+    for (const [permission, template] of roleDefaults(assignment.roleId)) {
+      if (!suppressed.has(permission)) {
+        allow.push({ permission, ...fill(template, assignment), source: `role:${assignment.roleId}` });
+      }
+    }
+    const roleScope = {
+      university: role.scope === "university" ? (assignment.university ?? null) : null,
+      sector: ["youth", "women"].includes(role.sector) ? role.sector : role.sector === "required" ? (assignment.sector ?? null) : null,
+      team: role.team && role.team !== "university-team" && role.team !== "leadership" ? role.team : null,
+    };
+    for (const [secId, enabled] of Object.entries(ov)) {
+      if (enabled !== true) continue;
+      const sec = SECTION_BY_ID.get(secId);
+      if (!sec) continue;
+      for (const p of sec.permissions) {
+        if (SUPER_ADMIN_ONLY_DEFAULTS.has(p.key) && role.id !== "sahwa-lead") continue;
+        allow.push({ permission: p.key, ...roleScope, source: `role_override:${assignment.roleId}` });
+      }
+    }
   }
   for (const grant of actor.grants || []) {
     if (!PERMISSION_KEYS.has(grant.permission) || (!active && !BASE.includes(grant.permission))) continue;
@@ -469,18 +510,6 @@ export const PERMISSION_SECTIONS = [
     ],
   },
   {
-    id: "public_programs",
-    title: "إدارة البرامج الطلابية والمسابقات",
-    permissions: [
-      { key: "programs.manage", kind: "manage" },
-      { key: "programs.content", kind: "edit" },
-      { key: "programs.participants", kind: "view" },
-      { key: "programs.competitions", kind: "manage" },
-      { key: "programs.points", kind: "manage" },
-      { key: "programs.settings", kind: "manage" },
-    ],
-  },
-  {
     id: "platform",
     title: "إعدادات المنصة والصلاحيات",
     permissions: [
@@ -491,6 +520,7 @@ export const PERMISSION_SECTIONS = [
     ],
   },
 ];
+for (const sec of PERMISSION_SECTIONS) SECTION_BY_ID.set(sec.id, sec);
 
 // The internal media bank is not a general delegated workspace. Actual appointments are required.
 export function mediaIssueAccess(actor){

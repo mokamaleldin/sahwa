@@ -7,8 +7,7 @@ import { useSession } from '../../auth/useSession';
 const Header: React.FC = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
-  const { status, user } = useSession();
-  const accountHref = status === 'authenticated' && user?.accessRole !== 'student' && user?.accountType !== 'student' ? '/team' : '/account';
+  const { status } = useSession();
   const location = useLocation();
 
   useEffect(() => {
@@ -31,7 +30,7 @@ const Header: React.FC = () => {
     ...(SITE_FEATURES.library ? [{ to: '/library', label: 'المكتبة' }] : []),
     { to: '/social', label: 'تابعنا' },
     ...(status === 'authenticated'
-      ? [{ to: accountHref, label: 'حسابي' }]
+      ? [{ to: '/account', label: 'حسابي' }]
       : status === 'anonymous' || status === 'error'
         ? [{ to: '/login', label: 'تسجيل الدخول / إنشاء حساب' }]
         : []),
@@ -39,9 +38,8 @@ const Header: React.FC = () => {
 
   const isLinkActive = (to: string) => {
     if (to === '/') return location.pathname === '/';
-    if (to === '/team') return location.pathname.startsWith('/team') || location.pathname === '/account';
     if (to === '/login') return location.pathname.startsWith('/login') || location.pathname.startsWith('/register');
-    return location.pathname.startsWith(to) || (to === '/team' && location.pathname === '/studio');
+    return location.pathname.startsWith(to);
   };
 
   return (

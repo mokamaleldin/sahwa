@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { KeyRound, Loader2, Save, UserRound } from "lucide-react";
+import { ArrowLeft, KeyRound, Loader2, LogOut, Save, UserRound } from "lucide-react";
+import { Link, useNavigate } from "../../lib/navigation";
 import PageHeading from "../../components/shared/PageIdentity";
 import TeamComboField, { type ComboGroup, type ComboOption } from "../../components/Team/TeamComboField";
 import { teamRequest } from "../../lib/team";
@@ -52,6 +53,7 @@ export interface AccountHubProps {
   username: string;
   forced: boolean;
   initialTab?: string;
+  showTeamLink?: boolean;
   profile?: Profile | null;
   person?: AccountPerson | null;
   roles?: string[];
@@ -381,12 +383,16 @@ export default function AccountHub({
   email,
   forced,
   initialTab,
+  showTeamLink = false,
   profile = null,
   person: initialPerson = null,
   roles = [],
   roleHistory = [],
 }: AccountHubProps) {
+  const { signOut } = useSession();
+  const navigate = useNavigate();
   const [person, setPerson] = useState<AccountPerson | null>(initialPerson);
+  const [leaving, setLeaving] = useState(false);
   const isAccount = kind === "account" && Boolean(person);
   const tabs = isAccount
     ? ([
@@ -404,6 +410,16 @@ export default function AccountHub({
   const defaultTab = tabs.some((t) => t.id === initialTab) ? (initialTab as string) : tabs[0].id;
   const [tab, setTab] = useState<string>(defaultTab);
 
+  async function logout() {
+    setLeaving(true);
+    try {
+      await signOut();
+      navigate("/login", { replace: true });
+    } catch {
+      setLeaving(false);
+    }
+  }
+
   if (forced) {
     return (
       <>
@@ -420,10 +436,24 @@ export default function AccountHub({
 
   return (
     <>
-      <PageHeading
-        title="حسابي"
-        description="بياناتك الشخصية، دورك ومسيرتك التنظيمية، وصفحتك العامة، وكلمة المرور في مكان واحد."
-      />
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <PageHeading
+          title="حسابي"
+          description="بياناتك الشخصية، دورك ومسيرتك التنظيمية، وصفحتك العامة، وكلمة المرور في مكان واحد."
+        />
+        {showTeamLink && (
+          <div className="flex flex-wrap items-center gap-2 pt-2">
+            <Link to="/team" className="team-button">
+              مساحة فريق صحوة
+              <ArrowLeft size={16} aria-hidden="true" />
+            </Link>
+            <button type="button" onClick={() => void logout()} disabled={leaving} className="team-button team-button-secondary">
+              <LogOut size={15} aria-hidden="true" />
+              خروج
+            </button>
+          </div>
+        )}
+      </div>
       <div className="platform-tabs" role="tablist" aria-label="أقسام الحساب">
         {tabs.map((t) => (
           <button

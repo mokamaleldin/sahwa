@@ -41,7 +41,8 @@ export async function actorFromRow(row, store) {
     assignments: assignments.map((a) => ({ id: a.id, roleId: a.roleId, university: a.university, sector: a.sector })),
     grants,
   };
-  actor.permissions = buildPermissions(actor);
+  const roleOverrides = store?.setting ? await store.setting("role.sectionOverrides", {}) : {};
+  actor.permissions = buildPermissions(actor, roleOverrides);
   if (store.forms && store.routedSubmissions) actor.formInbox = await mayReceiveForms(actor, store);
   return actor;
 }

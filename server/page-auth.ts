@@ -11,10 +11,14 @@ async function pageRequest() {
   return new Request(`${local ? "http" : "https"}://${host}/`, { headers: incoming });
 }
 
+export async function optionalPageActor() {
+  return currentActor(await pageRequest(), stores);
+}
+
 // Server-side page guard. A missing permission sends the person back to
 // their dashboard; hiding a link is never the only protection.
 export async function requirePageActor({ permission, allowPasswordChange = false, allowStudent = false }: { permission?: string | string[]; allowPasswordChange?: boolean; allowStudent?: boolean } = {}) {
-  const actor = await currentActor(await pageRequest(), stores);
+  const actor = await optionalPageActor();
   if (!actor) redirect("/login");
   if (!allowStudent && actor.kind === "student") redirect("/account");
   if (actor.mustChangePassword && !allowPasswordChange) redirect("/team/account");
