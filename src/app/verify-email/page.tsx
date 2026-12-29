@@ -53,8 +53,8 @@ export default function VerifyEmailPage() {
             {state === 'error' && <ShieldAlert className="mx-auto text-red-600" size={40} />}
             <p className="text-base font-medium text-[#350E15]">{message}</p>
             <div className="flex flex-wrap justify-center gap-3 pt-2">
-              <Link to="/ramadan" className="tap-target rounded-xl bg-[#752026] px-5 py-2.5 text-sm font-medium text-[#F2E9E2]">
-                الذهاب لبرنامج رمضان
+              <Link to="/account" className="tap-target rounded-xl bg-[#752026] px-5 py-2.5 text-sm font-medium text-[#F2E9E2]">
+                الذهاب إلى حسابي
               </Link>
               <Link to="/account" className="tap-target rounded-xl border border-[#752026]/20 px-5 py-2.5 text-sm font-medium text-[#752026]">
                 حسابي

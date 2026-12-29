@@ -1,24 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Award, CheckCircle2, KeyRound, Loader2, LogOut, Mail, ShieldAlert, Trash2, User } from 'lucide-react';
+import { CheckCircle2, KeyRound, Loader2, LogOut, Mail, ShieldAlert, Trash2, User } from 'lucide-react';
 import { Link, Navigate, useNavigate } from '../lib/navigation';
 import { useSession } from '../auth/useSession';
 import PageHeading, { PageEmblem } from '../components/shared/PageIdentity';
-
-interface ParticipationSummary {
-  id: string;
-  programSlug: string;
-  programName: string;
-  seasonTitle: string;
-  university: string;
-  totalPoints: number;
-  completedTasksCount: number;
-  completedPuzzlesCount: number;
-  currentStreak: number;
-  longestStreak: number;
-  activeDays: number;
-}
 
 interface AccountInfo {
   userId: string;
@@ -42,7 +28,6 @@ export default function StudentAccount() {
   const [loading, setLoading] = useState(true);
   const [account, setAccount] = useState<AccountInfo | null>(null);
   const [universities, setUniversities] = useState<string[]>([]);
-  const [participations, setParticipations] = useState<ParticipationSummary[]>([]);
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [university, setUniversity] = useState('');
@@ -72,7 +57,6 @@ export default function StudentAccount() {
       if (!res.ok) throw new Error(data?.error || 'تعذر تحميل بيانات الحساب.');
       setAccount(data.account);
       setUniversities(data.universities || []);
-      setParticipations(data.participations || []);
       setFullName(data.account.fullName || '');
       setPhone(data.account.phone || '');
       setUniversity(data.account.university || '');
@@ -288,47 +272,6 @@ export default function StudentAccount() {
               </div>
             )}
 
-            {/* Program participation & achievements summary */}
-            <section className="section-card p-6 space-y-4">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-lg font-bold text-[#752026] flex items-center gap-2">
-                  <Award size={20} /> مشاركاتي وإنجازاتي في البرامج
-                </h2>
-                <Link to="/ramadan" className="text-sm font-semibold text-[#752026] hover:underline">
-                  فتح برنامج رمضان
-                </Link>
-              </div>
-              {participations.length === 0 ? (
-                <p className="text-sm text-gray-600">لم تنضم إلى أي برنامج تفاعلي بعد. يمكنك البدء من صفحة <Link to="/ramadan" className="text-[#752026] font-semibold underline">برنامج صحوة الرمضاني</Link>.</p>
-              ) : (
-                <div className="grid sm:grid-cols-2 gap-4">
-                  {participations.map((p) => (
-                    <div key={p.id} className="rounded-xl border border-[#752026]/12 bg-[#F2E9E2]/40 p-4 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <Link to={p.programSlug === 'ramadan' ? '/ramadan' : `/programs/${p.programSlug}`} className="font-bold text-[#752026] hover:underline">
-                          {p.programName}
-                        </Link>
-                        <span className="text-xs rounded-full bg-[#752026]/10 text-[#752026] px-2.5 py-0.5">{p.university}</span>
-                      </div>
-                      <div className="grid grid-cols-3 gap-2 text-center pt-1">
-                        <div className="rounded-lg bg-white p-2">
-                          <div className="text-lg font-bold text-[#752026]">{p.totalPoints}</div>
-                          <div className="text-[11px] text-gray-500">نقطة</div>
-                        </div>
-                        <div className="rounded-lg bg-white p-2">
-                          <div className="text-lg font-bold text-[#752026]">{p.completedTasksCount}</div>
-                          <div className="text-[11px] text-gray-500">مهمة</div>
-                        </div>
-                        <div className="rounded-lg bg-white p-2">
-                          <div className="text-lg font-bold text-[#752026]">{p.currentStreak}</div>
-                          <div className="text-[11px] text-gray-500">أيام متتالية</div>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
 
             {/* Personal information */}
             <section className="section-card p-6 space-y-4">

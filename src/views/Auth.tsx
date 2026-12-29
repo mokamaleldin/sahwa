@@ -16,13 +16,13 @@ export default function Auth({ initialTab = 'login' }: AuthProps) {
   const [search] = useSearchParams();
   const requestedPath = search.get('next');
   const safeRequested =
-    requestedPath && /^\/(?:team(?:\/[a-z-]+){0,2}|studio|ramadan|account|programs\/[a-z0-9-]+)$/.test(requestedPath)
+    requestedPath && /^\/(?:team(?:\/[a-z-]+){0,2}|studio|account)$/.test(requestedPath)
       ? requestedPath
       : null;
   const registerDest =
-    requestedPath && /^\/(?:ramadan|account|programs\/[a-z0-9-]+)$/.test(requestedPath)
+    requestedPath && /^\/(?:account)$/.test(requestedPath)
       ? requestedPath
-      : '/ramadan';
+      : '/account';
 
   const navigate = useNavigate();
   const { status, user, error: sessionError, signIn, refresh } = useSession();
@@ -76,7 +76,7 @@ export default function Auth({ initialTab = 'login' }: AuthProps) {
     user?.accessRole === 'student' || user?.accountType === 'student'
       ? safeRequested && !safeRequested.startsWith('/team') && safeRequested !== '/studio'
         ? safeRequested
-        : '/ramadan'
+        : '/account'
       : safeRequested || '/team';
 
   if (status === 'authenticated' && !devToken) {
@@ -158,7 +158,7 @@ export default function Auth({ initialTab = 'login' }: AuthProps) {
             title={tab === 'login' ? 'تسجيل الدخول إلى صحوة' : 'إنشاء حساب طلابي في صحوة'}
             description={
               tab === 'register'
-                ? 'سجّل حسابك للمشاركة في برنامج صحوة الرمضاني وبرامج صحوة الطلابية القادمة.'
+                ? 'سجّل حسابك في صحوة.'
                 : undefined
             }
           />

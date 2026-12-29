@@ -16,7 +16,7 @@ async function pageRequest() {
 export async function requirePageActor({ permission, allowPasswordChange = false, allowStudent = false }: { permission?: string | string[]; allowPasswordChange?: boolean; allowStudent?: boolean } = {}) {
   const actor = await currentActor(await pageRequest(), stores);
   if (!actor) redirect("/login");
-  if (!allowStudent && actor.kind === "student") redirect("/ramadan");
+  if (!allowStudent && actor.kind === "student") redirect("/account");
   if (actor.mustChangePassword && !allowPasswordChange) redirect("/team/account");
   const needed = permission === undefined ? [] : Array.isArray(permission) ? permission : [permission];
   if (needed.length && !needed.some((key) => canAny(actor, key))) redirect("/team");
