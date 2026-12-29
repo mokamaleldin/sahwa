@@ -59,18 +59,14 @@ const Header: React.FC = () => {
         ]
       : isStudent
         ? [{ to: '/account', label: 'حسابي' }]
-        : status === 'anonymous'
-          ? [
-              { to: '/login', label: 'تسجيل الدخول' },
-              { to: '/register', label: 'إنشاء حساب' },
-            ]
-          : status === 'error'
-            ? [{ to: '/login', label: 'تسجيل الدخول' }]
-            : []),
+        : status === 'anonymous' || status === 'error'
+          ? [{ to: '/login', label: 'تسجيل الدخول / إنشاء حساب' }]
+          : []),
   ];
 
   const isLinkActive = (to: string) => {
     if (to === '/') return location.pathname === '/';
+    if (to === '/login') return location.pathname.startsWith('/login') || location.pathname.startsWith('/register');
     return location.pathname.startsWith(to) || (to === '/team' && location.pathname === '/studio');
   };
 
