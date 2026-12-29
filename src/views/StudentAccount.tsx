@@ -5,6 +5,18 @@ import { CheckCircle2, KeyRound, Loader2, LogOut, Mail, ShieldAlert, Trash2, Use
 import { Link, Navigate, useNavigate } from '../lib/navigation';
 import { useSession } from '../auth/useSession';
 import PageHeading, { PageEmblem } from '../components/shared/PageIdentity';
+import TeamComboField, { type ComboGroup } from '../components/Team/TeamComboField';
+import { TURKISH_UNIVERSITIES } from '../../shared/turkish-universities.js';
+
+const UNIVERSITY_GROUPS: ComboGroup[] = [
+  {
+    options: TURKISH_UNIVERSITIES.map((u, i) => ({
+      id: `tr-uni-${i}`,
+      title: `${u.ar} — ${u.tr}`,
+      keywords: `${u.ar} ${u.tr}`,
+    })),
+  },
+];
 
 interface AccountInfo {
   userId: string;
@@ -27,7 +39,6 @@ export default function StudentAccount() {
 
   const [loading, setLoading] = useState(true);
   const [account, setAccount] = useState<AccountInfo | null>(null);
-  const [universities, setUniversities] = useState<string[]>([]);
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [university, setUniversity] = useState('');
@@ -56,7 +67,6 @@ export default function StudentAccount() {
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.error || 'تعذر تحميل بيانات الحساب.');
       setAccount(data.account);
-      setUniversities(data.universities || []);
       setFullName(data.account.fullName || '');
       setPhone(data.account.phone || '');
       setUniversity(data.account.university || '');
@@ -290,11 +300,17 @@ export default function StudentAccount() {
                 {account.accountType === 'student' && (
                   <>
                     <div>
-                      <label className="block text-sm font-medium text-[#350E15] mb-1">الجامعة</label>
-                      <select value={university} onChange={(e) => setUniversity(e.target.value)} className="login-input">
-                        {!universities.includes(university) && university && <option value={university}>{university}</option>}
-                        {universities.map((u) => <option key={u} value={u}>{u}</option>)}
-                      </select>
+                      <TeamComboField
+                        label="الجامعة"
+                        name="university"
+                        value={university}
+                        onChange={setUniversity}
+                        groups={UNIVERSITY_GROUPS}
+                        allowCustom={false}
+                        required
+                        placeholder="ابحث باسم الجامعة (عربي أو تركي)"
+                        listLabel="جامعات تركيا"
+                      />
                     </div>
                     <div>
                       <label className="block text-sm font-medium text-[#350E15] mb-1">النوع</label>
